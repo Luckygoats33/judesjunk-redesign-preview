@@ -183,3 +183,11 @@ a.g::after,.sec .row a::after,.jj-hit::after,nav[aria-label="Breadcrumb"] a::aft
 .jj-follow-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
 .jj-follow-links .t{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;font-size:15px;background:var(--color-paper)}
 .jj-follow-links .t:hover{background:var(--color-yellow);color:oklch(16% 0.012 280)}
+
+/* social icons strip in the header */
+.hd-soc-wrap{border-bottom:1px solid var(--color-rule);background:var(--color-paper-2)}
+.hd-soc{display:flex;align-items:center;justify-content:flex-end;gap:2px}
+.hd-soc-label{margin-right:auto;color:var(--color-muted);font-size:14px}
+.hd-soc a{display:inline-flex;align-items:center;justify-content:center;width:44px;height:40px;color:var(--color-ink)}
+.hd-soc a:hover{background:var(--color-yellow);color:oklch(16% 0.012 280)}
+@media (max-width:700px){.hd-soc{justify-content:space-between}.hd-soc-label{display:none}.hd-soc a{height:44px;flex:1}}
