@@ -77,3 +77,6 @@ dialog{border:2px solid var(--text);border-radius:var(--r);background:var(--card
 .b-active{background:#D7F2E4;color:#0F5E3D}.b-invited{background:#FFF0C7;color:#6E4700}
 
 fieldset.research{border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin:16px 0;min-width:0}fieldset.research legend{font-weight:700;padding:0 6px}fieldset.research legend .muted{font-weight:400;margin-left:6px}
+
+.guestbar{margin:0;padding:10px 18px;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:.92rem}
+#loginGuest{margin-top:8px}

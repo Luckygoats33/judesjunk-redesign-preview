@@ -24,6 +24,7 @@
     <label id="loginAgainWrap" hidden>Password again<input name="again" id="loginAgain" type="password" autocomplete="new-password"></label>
     <p id="loginMsg" class="msg" role="alert"></p>
     <button class="btn ghost sm" type="button" id="loginSwitch" hidden></button>
+    <button class="btn ghost sm" type="button" id="loginGuest" hidden>Look around as a guest</button>
     <button class="btn primary" type="submit" id="loginBtn">Sign in</button>
   </form>
 </div>
@@ -52,6 +53,7 @@
   </aside>
   <div id="main">
     <header id="topbar"><button id="menuBtn" class="btn ghost sm" aria-label="Menu" type="button">Menu</button><h1 id="pageTitle">Dashboard</h1><span id="topActions"></span></header>
+    <p class="guestbar" id="guestBar" hidden>Guest view. Read only. The books are real, the orders and customers are samples, and nothing you do here is saved.</p>
     <main id="view" tabindex="-1"></main>
   </div>
 </div>

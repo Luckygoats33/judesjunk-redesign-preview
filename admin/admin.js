@@ -426,6 +426,7 @@
   }
   function start() {
     $('#login').hidden = true; document.getElementById('app').hidden = false;
+    var g = !!(BE && BE.isGuest()); $('#guestBar').hidden = !g; $('#logoutBtn').textContent = g ? 'Leave guest view' : 'Sign out';
     return reload().then(route).catch(function (err) { if (!$('#login').hidden) return; view.innerHTML = '<p class="banner bad">Could not load the catalog: ' + esc(err.message) + '</p>'; });
   }
   $('#loginForm').onsubmit = function (e) {
@@ -436,6 +437,8 @@
     post(acting ? '/api/auth/accept' : setupMode ? '/api/auth/setup' : '/api/auth/login', { user: f.user, password: f.password, token: inviteToken }).then(function (d) { S.user = d.user; if (acting) { inviteToken = null; history.replaceState(null, '', '/admin/'); } return start(); }).catch(function (err) { $('#loginMsg').textContent = err.message; });
   };
   $('#loginSwitch').onclick = function () { showLogin(!setupMode); };
+  $('#loginGuest').hidden = !BE;
+  $('#loginGuest').onclick = function () { post('/api/auth/guest', {}).then(function (d) { S.user = d.user; return start(); }).catch(function (err) { $('#loginMsg').textContent = err.message; }); };
   $('#logoutBtn').onclick = function () { post('/api/auth/logout', {}).then(function () { signedOut(); }).catch(fail); };
   (BE ? BE.ready.then(function () { return BE.call('GET', '/api/auth/state'); }) : fetch('/api/auth/state' + (inviteToken ? '?invite=' + encodeURIComponent(inviteToken) : '')).then(function (r) { return r.json(); })).then(function (s) {
     S.user = s.user;

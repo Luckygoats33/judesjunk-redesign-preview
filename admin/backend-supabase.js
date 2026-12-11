@@ -72,9 +72,50 @@
     if (!isAdmin) { await sb.auth.signOut(); throw err('This email is not an admin for Jude\'s Junk. Ask an admin to invite you.', 400); }
   }
 
+  /*
+   * Guest view: a look around with no account. It never signs in, so the database only gives it what the public
+   * site already shows (the books). Orders, customers and the rest are made-up samples, and nothing can be saved.
+   */
+  var guest = false;
+  try { guest = sessionStorage.getItem('jj_guest') === '1'; } catch (e) {}
+  function setGuest(on) { guest = on; try { if (on) sessionStorage.setItem('jj_guest', '1'); else sessionStorage.removeItem('jj_guest'); } catch (e) {} }
+  function sampleStore() {
+    var day = function (n) { return new Date(Date.now() - n * 864e5).toISOString(); };
+    var people = [{ id: 'sample-1', name: 'Sample Customer One', email: 'customer.one@example.com', phone: '555-0101', notes: 'Sample data. Not a real customer.', created: day(20) }, { id: 'sample-2', name: 'Sample Customer Two', email: 'customer.two@example.com', phone: '', notes: '', created: day(6) }];
+    var inStock = books.filter(function (b) { return b.st > 0; });
+    var order = function (i, status, paid, days) {
+      var b = inStock[i] || books[i]; if (!b) return null; var c = people[i % 2];
+      return { number: 'SAMPLE-' + (1001 + i), created: day(days), status: status, paid: paid, customer_id: c.id, customer: { name: c.name, email: c.email, phone: c.phone },
+        shipping_address: { address1: '123 Example Street', address2: '', city: 'Sampletown', state: 'OR', zip: '97000', country: 'US' },
+        items: [{ id: b.id, sku: b.sku, title: b.n, price: b.p, list_price: b.p, qty: 1, thumb: b.th || b.im }], subtotal: b.p, shipping: 0, discount: 0, total: b.p,
+        payment: 'Sample', source: 'Sample', carrier: status === 'shipped' ? 'USPS' : '', tracking: status === 'shipped' ? 'SAMPLE-TRACKING' : '', notes: 'Sample order for the guest view.',
+        events: [{ at: day(days), text: 'Order created', by: 'sample' }] };
+    };
+    return { settings: { store_name: 'Jude\'s Junk', order_prefix: 'JJ-', next_order: 1001, email: '', phone: '', city: '', shipping_flat: 0, slip_note: 'Thank you for your order. Every slab is double boxed and insured.' },
+      orders: [order(0, 'new', false, 1), order(1, 'shipped', true, 4), order(2, 'delivered', true, 12)].filter(Boolean), customers: people,
+      subscribers: [{ id: 'sample-s1', email: 'subscriber@example.com', name: 'Sample Subscriber', source: 'sample', status: 'subscribed', created: day(9) }],
+      messages: [{ id: 'sample-m1', name: 'Sample Visitor', email: 'visitor@example.com', topic: 'Sample question', message: 'This is a sample message so the guest view has something to show.', status: 'open', created: day(2) }],
+      templates: [{ id: 'order_received', name: 'Order received', subject: 'We got your order {{order_number}}', body: 'Hi {{name}},\n\nThanks for your order {{order_number}}.\n\n{{items}}\n\nTotal: {{total}}\n\nJude\n{{store_name}}', sort: 1 }, { id: 'shipped', name: 'Order shipped', subject: 'Order {{order_number}} is on its way', body: 'Hi {{name}},\n\nYour order {{order_number}} has shipped.\n\nCarrier: {{carrier}}\nTracking: {{tracking}}\n\nJude\n{{store_name}}', sort: 2 }] };
+  }
+  var guestRoutes = {
+    'GET /api/auth/state': async function () { return { setup: false, signedIn: true, user: 'Guest', invite: null, hosted: true, guest: true }; },
+    'POST /api/auth/logout': async function () { setGuest(false); return { ok: true }; },
+    'GET /api/auth/admins': async function () { return { admins: [], invites: [] }; },
+    'GET /api/catalog': async function () {
+      books = ok(await sb.from('books').select('*').order('id').range(0, 999)).map(bookOut);
+      for (var from = 1000; books.length === from; from += 1000) books = books.concat(ok(await sb.from('books').select('*').order('id').range(from, from + 999)).map(bookOut));
+      if (!books.length) books = await fetch(SITE + 'catalog.json').then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; });
+      return { site: SITE, books: books };
+    },
+    'GET /api/store': async function () { if (!books.length) await guestRoutes['GET /api/catalog'](); return sampleStore(); },
+    'GET /api/trending': async function () { return ok(await sb.rpc('trending_list')) || { list: [] }; },
+    'GET /api/media': async function () { return { files: [] }; },
+  };
+
   var LISTS = { customers: ['name', 'email', 'phone', 'notes'], subscribers: ['email', 'name', 'source', 'status'], messages: ['name', 'email', 'topic', 'message', 'status'], templates: ['name', 'subject', 'body'] };
 
   var routes = {
+    'POST /api/auth/guest': async function () { await sb.auth.signOut(); me = ''; setGuest(true); return { ok: true, user: 'Guest', guest: true }; },
     'GET /api/auth/state': async function () {
       var u = await session();
       if (u) { try { await requireAdmin(); } catch (e) { u = null; } }
@@ -82,6 +123,7 @@
       return { setup: false, signedIn: !!u, user: me, invite: null, hosted: true };
     },
     'POST /api/auth/login': async function (d) {
+      setGuest(false);
       var r = await sb.auth.signInWithPassword({ email: clean(d.user).toLowerCase(), password: d.password });
       if (r.error) throw err('That email or password is not right.', 400);
       await requireAdmin(); me = r.data.user.email;
@@ -92,7 +134,7 @@
       if (!isEmail(email)) throw err('Enter the email address you were invited with.');
       if (String(d.password || '').length < 10) throw err('Use at least 10 characters.');
       var r = await sb.auth.signUp({ email: email, password: d.password, options: { emailRedirectTo: location.origin + location.pathname } });
-      if (r.error) throw err(/invited|saving new user/i.test(r.error.message) ? 'This email has not been invited. Ask an admin to add it under Settings, Admins.' : /registered|exists/i.test(r.error.message) ? 'This email already has a password. Use Sign in.' : r.error.message);
+      if (r.error) throw err(/invited|saving new user/i.test(r.error.message) ? email + ' is not on the admin list. Check the spelling, or ask an admin to add it under Settings, Admins.' : /registered|exists/i.test(r.error.message) ? 'This email already has a password. Use Sign in.' : r.error.message);
       if (!r.data.session) throw err('Almost there. Check your email for a confirmation link, then sign in.');
       await requireAdmin(); me = email;
       return { ok: true, user: me };
@@ -252,6 +294,7 @@
 
   /* One photo. Same answer shape as the local /api/media/upload. */
   async function upload(file, attach, overwrite) {
+    if (guest) throw err('Guest view is read only. Sign in as an admin to upload photos.');
     var ext = (file.name.match(/\.(jpe?g|png|webp)$/i) || [''])[0].toLowerCase().replace('jpeg', 'jpg');
     if (!ext || !/^image\/(jpeg|png|webp)$/.test(file.type)) throw err(file.name + ' is not a JPG, PNG or WebP photo.');
     if (file.size > 15 * 1024 * 1024) throw err('That photo is over 15 MB.');
@@ -274,6 +317,11 @@
 
   function call(method, url, data) {
     var path = url.split('?')[0], fn = routes[method + ' ' + path];
+    if (guest) {
+      if (guestRoutes[method + ' ' + path]) return guestRoutes[method + ' ' + path](data || {});
+      if (method === 'POST' && !/^\/api\/auth\/(login|setup)$/.test(path)) return Promise.reject(err('Guest view is read only. Sign in as an admin to make changes.'));
+      setGuest(false);
+    }
     if (!fn) return Promise.reject(err('Not available in the hosted admin: ' + path, 404));
     return fn(data || {});
   }
@@ -301,5 +349,5 @@
     document.head.appendChild(s);
   });
 
-  window.JJBackend = { hosted: true, ready: ready, call: call, upload: upload, site: SITE };
+  window.JJBackend = { isGuest: function () { return guest; }, hosted: true, ready: ready, call: call, upload: upload, site: SITE };
 })();
