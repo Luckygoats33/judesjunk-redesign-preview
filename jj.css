@@ -156,3 +156,7 @@ img{max-width:100%;height:auto}
 a.g,.sec .row a,.jj-hit,nav[aria-label="Breadcrumb"] a{position:relative}
 a.g::after,.sec .row a::after,.jj-hit::after,nav[aria-label="Breadcrumb"] a::after{content:"";position:absolute;inset:-12px -6px}
 }
+.jj-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.jj-rail-slot{min-height:372px}
+.jj-rail-slot .jj-rail{min-height:inherit;box-sizing:border-box}
+@media (max-width:700px){.jj-rail-slot{min-height:314px}}

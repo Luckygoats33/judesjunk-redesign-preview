@@ -99,7 +99,9 @@
     }
     var mobile = window.matchMedia('(max-width: 700px)'), filtOpen = !mobile.matches;
     main.addEventListener('toggle', function (e) { if (e.target.classList && e.target.classList.contains('jj-filt')) { filtOpen = e.target.open; var s = e.target.querySelector('summary span:last-child'); if (s) s.textContent = filtOpen ? 'Hide' : 'Show'; } }, true);
-    function render() {
+    function eager() { [].slice.call(main.querySelectorAll('.card img, .jj-table img')).slice(0, 2).forEach(function (i) { i.removeAttribute('loading'); i.setAttribute('fetchpriority', 'high'); }); }
+    function render() { render1(); eager(); }
+    function render1() {
       var r = filtered(), page = Math.max(1, parseInt(get('page'), 10) || 1), pages = Math.max(1, Math.ceil(r.length / PER)); if (page > pages) page = pages;
       var base = all.filter(function (p) { return get('sold') === 'only' ? !p.st : get('sold') === 'all' ? true : p.st; });
       var cnt = function (f) { var c = {}; base.forEach(function (p) { [].concat(f(p)).forEach(function (v) { c[v] = (c[v] || 0) + 1; }); }); return c; };
@@ -122,7 +124,7 @@
         '<fieldset><legend>Availability</legend><label class="ck l"><input type="checkbox" id="sold"' + (get('sold') ? ' checked' : '') + '>Show sold books</label></fieldset></details></aside>' +
         '<div style="flex: 999 1 560px; min-width: 0">' +
         (chips.length ? '<div class="l" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px"><span style="color: var(--color-muted)">Filtered by</span>' + chips.map(function (c) { return '<button type="button" class="t" data-rk="' + c[0] + '" data-rv="' + esc(c[1]) + '" style="cursor: pointer; background: var(--color-yellow); min-height: 32px">' + esc(c[2]) + ', remove</button>'; }).join('') + '<a href="shop.html" style="padding: 8px 0">Clear all</a></div>' : '') +
-        (r.length ? results(r.slice((page - 1) * PER, page * PER)) : '<div class="panel" style="padding: 32px"><h2 class="d" style="font-size: 32px; margin-bottom: 8px">No books match those filters</h2><p class="l">Remove a filter, or <a href="shop.html">see all books</a>.</p></div>') +
+        '<h2 class="jj-sr">Results</h2>' + (r.length ? results(r.slice((page - 1) * PER, page * PER)) : '<div class="panel" style="padding: 32px"><h2 class="d" style="font-size: 32px; margin-bottom: 8px">No books match those filters</h2><p class="l">Remove a filter, or <a href="shop.html">see all books</a>.</p></div>') +
         (pages > 1 ? '<nav class="l" aria-label="Pages" style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 40px; align-items: center">' + (page > 1 ? '<button type="button" class="btn l" data-pg="' + (page - 1) + '">Previous</button>' : '') + '<span>Page ' + page + ' of ' + pages + '</span>' + (page < pages ? '<button type="button" class="btn l" data-pg="' + (page + 1) + '">Next page</button>' : '') + '</nav>' : '') +
         '</div></div>';
       document.title = heading() + ' | Jude’s Junk (design preview)';
@@ -186,7 +188,7 @@
       return '<a class="jj-tile" href="' + qs(f) + '"><span class="panel" style="display: block"><img width="300" height="480" decoding="async" loading="lazy" src="' + esc(p.th) + '" alt="' + esc(short(p)) + '"></span><span class="cap l">' + c[0] + '</span><span class="l" style="color: var(--color-muted)">' + n + ' books</span></a>';
     }).join('');
     var hd = document.querySelector('header');
-    if (hd && tiles) hd.insertAdjacentHTML('afterend', '<style>.jj-rail{overflow:hidden;border-bottom:3px solid var(--color-ink);padding:24px 0 20px}.jj-track{display:flex;gap:28px;width:max-content;animation:jjrail 70s linear infinite}.jj-rail:hover .jj-track,.jj-rail:focus-within .jj-track{animation-play-state:paused}.jj-tile{display:flex;flex-direction:column;gap:8px;align-items:flex-start;width:150px;flex:none;text-decoration:none}.jj-tile img{display:block;width:100%;aspect-ratio:5/8;object-fit:cover}@keyframes jjrail{from{transform:translateX(-50%)}to{transform:translateX(0)}}@media (prefers-reduced-motion:reduce){.jj-rail{overflow-x:auto}.jj-track{animation:none}}</style><section class="jj-rail" aria-label="Browse by category"><div class="jj-track">' + tiles + '<span aria-hidden="true" style="display: contents">' + tiles.replace(/<a /g, '<a tabindex="-1" ') + '</span></div></section>');
+    var slot = document.getElementById('jj-rail-slot'); if (tiles && (slot || hd)) (slot || hd).insertAdjacentHTML(slot ? 'afterbegin' : 'afterend', '<style>.jj-rail{overflow:hidden;border-bottom:3px solid var(--color-ink);padding:24px 0 20px}.jj-track{display:flex;gap:28px;width:max-content;animation:jjrail 70s linear infinite}.jj-rail:hover .jj-track,.jj-rail:focus-within .jj-track{animation-play-state:paused}.jj-tile{display:flex;flex-direction:column;gap:8px;align-items:flex-start;width:150px;flex:none;text-decoration:none}.jj-tile img{display:block;width:100%;aspect-ratio:5/8;object-fit:cover}@keyframes jjrail{from{transform:translateX(-50%)}to{transform:translateX(0)}}@media (prefers-reduced-motion:reduce){.jj-rail{overflow-x:auto}.jj-track{animation:none}}</style><section class="jj-rail" aria-label="Browse by category"><div class="jj-track">' + tiles + '<span aria-hidden="true" style="display: contents">' + tiles.replace(/<a /g, '<a tabindex="-1" ') + '</span></div></section>');
     var g = document.querySelector('#arrivals .grid'); if (g) g.innerHTML = all.filter(function (p) { return p.st; }).sort(function (a, b) { return b.id - a.id; }).slice(0, 4).map(card).join('');
     document.querySelectorAll('a[href="product.html"]').forEach(function (a) { a.href = 'product.html?id=2165'; });
   }
