@@ -175,6 +175,16 @@
 
   /* ---- 4. Homepage ---- */
   function home(all) {
+    var CATS = [['Golden Age', { era: 'Golden' }], ['Signed books', { type: 'Signature series' }], ['Silver Age', { era: 'Silver' }], ['First appearances', { type: 'First appearance' }], ['Bronze Age', { era: 'Bronze' }], ['Newsstand', { type: 'Newsstand' }], ['Copper Age', { era: 'Copper' }], ['Variants', { type: 'Variant' }], ['Modern', { era: 'Modern' }], ['Under $100', { max: 100 }], ['Grails over $1,000', { min: 1000 }], ['Foreign editions', { type: 'Foreign edition' }]];
+    var used = {}, stock = all.filter(function (p) { return p.st && p.th; }).sort(function (a, b) { return b.p - a.p; });
+    var tiles = CATS.map(function (c) {
+      var f = c[1], list = stock.filter(function (p) { return !used[p.id] && (!f.era || p.e === f.era) && (!f.type || p.t.indexOf(f.type) >= 0) && (!f.max || p.p < f.max) && (!f.min || p.p >= f.min); });
+      var p = list[0]; if (!p) return ''; used[p.id] = 1;
+      var n = all.filter(function (q) { return q.st && (!f.era || q.e === f.era) && (!f.type || q.t.indexOf(f.type) >= 0) && (!f.max || q.p < f.max) && (!f.min || q.p >= f.min); }).length;
+      return '<a class="jj-tile" href="' + qs(f) + '"><span class="panel" style="display: block"><img loading="lazy" src="' + esc(p.th) + '" alt="' + esc(short(p)) + '"></span><span class="cap l">' + c[0] + '</span><span class="l" style="color: var(--color-muted)">' + n + ' books</span></a>';
+    }).join('');
+    var hd = document.querySelector('header');
+    if (hd && tiles) hd.insertAdjacentHTML('afterend', '<style>.jj-rail{overflow:hidden;border-bottom:3px solid var(--color-ink);padding:24px 0 20px}.jj-track{display:flex;gap:28px;width:max-content;animation:jjrail 70s linear infinite}.jj-rail:hover .jj-track,.jj-rail:focus-within .jj-track{animation-play-state:paused}.jj-tile{display:flex;flex-direction:column;gap:8px;align-items:flex-start;width:150px;flex:none;text-decoration:none}.jj-tile img{display:block;width:100%;aspect-ratio:5/8;object-fit:cover}@keyframes jjrail{from{transform:translateX(-50%)}to{transform:translateX(0)}}@media (prefers-reduced-motion:reduce){.jj-rail{overflow-x:auto}.jj-track{animation:none}}</style><section class="jj-rail" aria-label="Browse by category"><div class="jj-track">' + tiles + '<span aria-hidden="true" style="display: contents">' + tiles.replace(/<a /g, '<a tabindex="-1" ') + '</span></div></section>');
     var g = document.querySelector('#arrivals .grid'); if (g) g.innerHTML = all.filter(function (p) { return p.st; }).sort(function (a, b) { return b.id - a.id; }).slice(0, 4).map(card).join('');
     document.querySelectorAll('a[href="product.html"]').forEach(function (a) { a.href = 'product.html?id=2165'; });
   }
