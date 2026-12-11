@@ -253,6 +253,14 @@
       if (!gone.length) throw err('Cancel the order first, so its books go back in stock.');
       return { ok: true };
     },
+    // Delete one or many orders in one step. delete_orders() puts books from real, not-cancelled orders back in stock.
+    'POST /api/orders/delete': async function (d) {
+      var numbers = (Array.isArray(d.numbers) ? d.numbers : []).map(String).filter(Boolean);
+      if (!numbers.length) throw err('Pick at least one order.');
+      var res = ok(await sb.rpc('delete_orders', { numbers: numbers }));
+      if (!res || !res.deleted) throw err('Those orders were already gone. Reload the page.');
+      return { ok: true, deleted: res.deleted, restocked: res.restocked };
+    },
 
     'POST /api/collection': async function (d) {
       var fields = LISTS[d.name], item = d.item || {};

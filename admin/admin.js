@@ -65,15 +65,24 @@
 
   /* ---------- Orders ---------- */
   var orderFilter = { q: '', status: '' };
-  function ordersTable(list) {
-    return '<div class="tw"><table class="t"><thead><tr><th>Order</th><th>Date</th><th>Customer</th><th class="hide-m">Books</th><th class="num">Total</th><th>Paid</th><th>Status</th></tr></thead><tbody>' + list.map(function (o) {
-      return '<tr class="click" data-order="' + esc(o.number) + '" tabindex="0"><td class="nowrap"><strong>' + esc(o.number) + '</strong></td><td class="nowrap">' + day(o.created) + '</td><td>' + esc(o.customer.name) + '</td><td class="hide-m">' + esc(o.items.length === 1 ? o.items[0].title : o.items.length + ' books') + '</td><td class="num">' + usd(o.total) + '</td><td>' + badge(o.paid ? 'paid' : 'unpaid') + '</td><td>' + badge(o.status) + '</td></tr>';
+  function ordersTable(list, manage) {
+    return '<div class="tw"><table class="t"><thead><tr>' + (manage ? '<th class="nc" style="width:40px"><input type="checkbox" id="oall" aria-label="Select all orders shown"></th>' : '') + '<th>Order</th><th>Date</th><th>Customer</th><th class="hide-m">Books</th><th class="num">Total</th><th>Paid</th><th>Status</th>' + (manage ? '<th><span class="sr">Delete</span></th>' : '') + '</tr></thead><tbody>' + list.map(function (o) {
+      return '<tr class="click" data-order="' + esc(o.number) + '" tabindex="0">' + (manage ? '<td class="nc"><input type="checkbox" class="osel" value="' + esc(o.number) + '" aria-label="Select order ' + esc(o.number) + '"></td>' : '') + '<td class="nowrap"><strong>' + esc(o.number) + '</strong>' + (o.is_test ? ' ' + badge('test') : '') + '</td><td class="nowrap">' + day(o.created) + '</td><td>' + esc(o.customer.name) + '</td><td class="hide-m">' + esc(o.items.length === 1 ? o.items[0].title : o.items.length + ' books') + '</td><td class="num">' + usd(o.total) + '</td><td>' + badge(o.paid ? 'paid' : 'unpaid') + '</td><td>' + badge(o.status) + '</td>' + (manage ? '<td class="nc right"><button class="btn sm danger" type="button" data-del="' + esc(o.number) + '" aria-label="Delete order ' + esc(o.number) + '">Delete</button></td>' : '') + '</tr>';
     }).join('') + '</tbody></table></div>';
+  }
+  /* Delete one or many orders in one step (hosted admin). Real orders that were not cancelled put their books back in stock. */
+  function deleteOrders(numbers, then) {
+    var list = S.store.orders.filter(function (o) { return numbers.indexOf(o.number) >= 0; });
+    var back = list.filter(function (o) { return !o.is_test && o.status !== 'cancelled'; }).length;
+    var msg = (numbers.length === 1 ? 'Delete order ' + numbers[0] : 'Delete ' + numbers.length + ' orders') + ' for good? This cannot be undone.' +
+      (back ? '\n\n' + (numbers.length === 1 ? 'Its books go back in stock.' : 'Books in ' + back + ' of them go back in stock.') : '');
+    if (!confirm(msg)) return;
+    post('/api/orders/delete', { numbers: numbers }).then(reload).then(function () { toast(numbers.length === 1 ? 'Order ' + numbers[0] + ' deleted.' : numbers.length + ' orders deleted.'); if (then) then(); }).catch(fail);
   }
   function bindOrderRows() {
     $$('[data-order]', view).forEach(function (tr) {
       var go = function () { location.hash = '#/orders/' + encodeURIComponent(tr.getAttribute('data-order')); };
-      tr.onclick = go; tr.onkeydown = function (e) { if (e.key === 'Enter') go(); };
+      tr.onclick = function (e) { if (!e.target.closest('.nc')) go(); }; tr.onkeydown = function (e) { if (e.key === 'Enter' && e.target === tr) go(); };
     });
   }
   function orders(arg) {
@@ -81,12 +90,23 @@
     if (arg) return orderDetail(decodeURIComponent(arg));
     view.innerHTML = '<div class="filters"><label class="sr" for="oq">Search orders</label><input id="oq" type="search" placeholder="Search order number or customer" value="' + esc(orderFilter.q) + '">' +
       '<label class="sr" for="os">Status</label><select id="os"><option value="">All statuses</option>' + ['new', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'].map(function (s) { return '<option' + (orderFilter.status === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
-      '<a class="btn primary" href="#/orders/new">New order</a><button class="btn" id="oexp" type="button">Download CSV</button></div><div class="card" id="olist"></div>';
+      '<a class="btn primary" href="#/orders/new">New order</a><button class="btn" id="oexp" type="button">Download CSV</button>' + (BE ? '<button class="btn danger" id="odelsel" type="button" disabled>Delete selected</button>' : '') + '</div><div class="card" id="olist"></div>';
     var draw = function () {
       var q = orderFilter.q.toLowerCase();
       var list = S.store.orders.filter(function (o) { return (!orderFilter.status || o.status === orderFilter.status) && (!q || (o.number + ' ' + o.customer.name + ' ' + o.customer.email).toLowerCase().indexOf(q) >= 0); });
-      $('#olist').innerHTML = list.length ? ordersTable(list) : '<p class="muted">' + (S.store.orders.length ? 'No orders match.' : 'No orders yet. Press New order to record a sale. The books in it are taken out of stock on the local site.') + '</p>';
+      $('#olist').innerHTML = list.length ? ordersTable(list, !!BE) : '<p class="muted">' + (S.store.orders.length ? 'No orders match.' : 'No orders yet. Press New order to record a sale. The books in it are taken out of stock on the local site.') + '</p>';
       bindOrderRows();
+      var picked = function () { return $$('.osel:checked', view).map(function (c) { return c.value; }); };
+      var sync = function () {
+        var n = picked().length, total = $$('.osel', view).length, b = $('#odelsel'), all = $('#oall');
+        if (b) { b.disabled = !n; b.textContent = n ? 'Delete selected (' + n + ')' : 'Delete selected'; }
+        if (all) { all.checked = n > 0 && n === total; all.indeterminate = n > 0 && n < total; }
+      };
+      $$('.osel', view).forEach(function (c) { c.onchange = sync; });
+      if ($('#oall')) $('#oall').onchange = function () { var on = this.checked; $$('.osel', view).forEach(function (c) { c.checked = on; }); sync(); };
+      $$('[data-del]', view).forEach(function (b) { b.onclick = function () { deleteOrders([b.getAttribute('data-del')], draw); }; });
+      if ($('#odelsel')) $('#odelsel').onclick = function () { var n = picked(); if (n.length) deleteOrders(n, draw); };
+      sync();
     };
     $('#oq').oninput = function () { orderFilter.q = this.value; draw(); };
     $('#os').onchange = function () { orderFilter.status = this.value; draw(); };
@@ -141,10 +161,10 @@
     if (!o) { view.innerHTML = '<p>That order was not found. <a href="#/orders">Back to orders</a></p>'; return; }
     var a = o.shipping_address, flow = ['new', 'confirmed', 'packed', 'shipped', 'delivered'], next = flow[flow.indexOf(o.status) + 1];
     var update = function (data, msg) { data.number = o.number; post('/api/order/update', data).then(function () { return reload(); }).then(function () { toast(msg); orderDetail(number); }).catch(fail); };
-    view.innerHTML = '<p><a href="#/orders">Back to orders</a></p><div class="row" style="margin-bottom:16px"><h2 style="margin:0">' + esc(o.number) + '</h2>' + badge(o.status) + badge(o.paid ? 'paid' : 'unpaid') + '<span class="muted">' + when(o.created) + (o.source ? ', sold through ' + esc(o.source) : '') + '</span></div>' +
+    view.innerHTML = '<p><a href="#/orders">Back to orders</a></p><div class="row" style="margin-bottom:16px"><h2 style="margin:0">' + esc(o.number) + '</h2>' + (o.is_test ? badge('test') : '') + badge(o.status) + badge(o.paid ? 'paid' : 'unpaid') + '<span class="muted">' + when(o.created) + (o.source ? ', sold through ' + esc(o.source) : '') + '</span></div>' +
       '<div class="grid g3"><div><div class="card"><h3>Books</h3><div class="tw"><table class="t"><tbody>' + o.items.map(function (i) { return '<tr><td style="width:52px">' + (i.thumb ? '<img class="thumb" alt="" src="' + esc(img(i.thumb)) + '">' : '') + '</td><td>' + esc(i.title) + '<br><span class="muted">SKU ' + esc(i.sku) + '</span></td><td class="num">' + usd(i.price) + '</td></tr>'; }).join('') +
       '<tr><td></td><td class="right">Subtotal</td><td class="num">' + usd(o.subtotal) + '</td></tr><tr><td></td><td class="right">Shipping</td><td class="num">' + usd(o.shipping) + '</td></tr>' + (o.discount ? '<tr><td></td><td class="right">Discount</td><td class="num">-' + usd(o.discount) + '</td></tr>' : '') + '<tr><td></td><td class="right"><strong>Total</strong></td><td class="num"><strong>' + usd(o.total) + '</strong></td></tr></tbody></table></div></div>' +
-      '<div class="card"><h3>Next step</h3><div class="row">' + (o.status === 'cancelled' ? '<span class="muted">This order is cancelled and its books are back in stock.</span><button class="btn danger" id="odel" type="button">Delete order</button>' : (next ? '<button class="btn primary" id="onext" type="button">Mark ' + next + '</button>' : '<span class="muted">Delivered. Nothing left to do.</span>') + '<button class="btn" id="opaid" type="button">' + (o.paid ? 'Mark not paid' : 'Mark paid') + '</button><button class="btn" id="oprint" type="button">Print packing slip</button><button class="btn danger" id="ocancel" type="button">Cancel order</button>') + '</div></div>' +
+      '<div class="card"><h3>Next step</h3><div class="row">' + (o.status === 'cancelled' ? '<span class="muted">This order is cancelled and its books are back in stock.</span><button class="btn danger" id="odel" type="button">Delete order</button>' : (next ? '<button class="btn primary" id="onext" type="button">Mark ' + next + '</button>' : '<span class="muted">Delivered. Nothing left to do.</span>') + '<button class="btn" id="opaid" type="button">' + (o.paid ? 'Mark not paid' : 'Mark paid') + '</button><button class="btn" id="oprint" type="button">Print packing slip</button><button class="btn danger" id="ocancel" type="button">Cancel order</button>' + (BE ? '<button class="btn danger" id="odel" type="button">Delete order</button>' : '')) + '</div></div>' +
       '<div class="card"><h3>Tracking</h3><form id="otrack" class="row"><label class="sr" for="oc">Carrier</label><select id="oc" name="carrier" style="width:auto">' + ['', 'USPS', 'UPS', 'FedEx', 'DHL', 'Other'].map(function (c) { return '<option' + (o.carrier === c ? ' selected' : '') + ' value="' + c + '">' + (c || 'Carrier') + '</option>'; }).join('') + '</select><label class="sr" for="ot">Tracking number</label><input id="ot" class="grow" name="tracking" placeholder="Tracking number" value="' + esc(o.tracking) + '"><button class="btn" type="submit">Save tracking</button></form></div>' +
       '<div class="card"><h3>Email to the customer</h3><p class="muted">This admin does not send email. Pick a template, copy it, and paste it into your own email.</p><div class="row"><label class="sr" for="otpl">Template</label><select id="otpl" style="width:auto">' + S.store.templates.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === (o.status === 'new' ? 'order_received' : o.status) ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select><button class="btn" id="ocopy" type="button">Copy email</button></div><div class="pre" id="omail" style="margin-top:12px"></div></div></div>' +
       '<div><div class="card"><h3>Customer</h3><div class="kv"><div>Name</div><div>' + esc(o.customer.name) + '</div><div>Email</div><div>' + (o.customer.email ? '<a href="mailto:' + esc(o.customer.email) + '">' + esc(o.customer.email) + '</a>' : '<span class="muted">None</span>') + '</div><div>Phone</div><div>' + (esc(o.customer.phone) || '<span class="muted">None</span>') + '</div><div>Ship to</div><div>' + (a.address1 ? esc(a.address1) + (a.address2 ? '<br>' + esc(a.address2) : '') + '<br>' + esc(a.city) + ', ' + esc(a.state) + ' ' + esc(a.zip) : '<span class="muted">No address</span>') + '</div><div>Paid with</div><div>' + (esc(o.payment) || '<span class="muted">Not set</span>') + '</div></div></div>' +
@@ -156,7 +176,10 @@
     if ($('#onext')) $('#onext').onclick = function () { update({ status: next }, 'Marked ' + next + '.'); };
     if ($('#opaid')) $('#opaid').onclick = function () { update({ paid: !o.paid }, o.paid ? 'Marked not paid.' : 'Marked paid.'); };
     if ($('#ocancel')) $('#ocancel').onclick = function () { if (confirm('Cancel ' + o.number + '? Its books go back in stock. A cancelled order cannot be reopened.')) update({ status: 'cancelled' }, 'Order cancelled.'); };
-    if ($('#odel')) $('#odel').onclick = function () { if (confirm('Delete ' + o.number + ' for good? This cannot be undone.')) post('/api/order/delete', { number: o.number }).then(reload).then(function () { toast('Order deleted.'); location.hash = '#/orders'; }).catch(fail); };
+    if ($('#odel')) $('#odel').onclick = function () {
+      if (BE) return deleteOrders([o.number], function () { location.hash = '#/orders'; });
+      if (confirm('Delete ' + o.number + ' for good? This cannot be undone.')) post('/api/order/delete', { number: o.number }).then(reload).then(function () { toast('Order deleted.'); location.hash = '#/orders'; }).catch(fail);
+    };
     $('#otrack').onsubmit = function (e) { e.preventDefault(); update(formData(this), 'Tracking saved.'); };
     $('#onotes').onsubmit = function (e) { e.preventDefault(); update(formData(this), 'Notes saved.'); };
     if ($('#oprint')) $('#oprint').onclick = function () {
