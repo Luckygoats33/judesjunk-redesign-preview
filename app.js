@@ -52,11 +52,14 @@
   function shop(all) {
     var main = document.querySelector('main'); var P = new URLSearchParams(location.search);
     var get = function (k) { return P.get(k) || ''; }; var list = function (k) { return get(k) ? get(k).split(',') : []; };
-    function filtered() {
+    function isYellow(p) { return p.t.indexOf('Signature series') >= 0; }
+    function filtered(lab) {
+      if (lab === undefined) lab = get('label');
       var era = list('era'), type = list('type'), grader = list('grader'), grade = list('grade'), min = parseFloat(get('min')), max = parseFloat(get('max')), sold = get('sold'), series = get('series');
       var words = get('q').toLowerCase().split('|').map(function (w) { return w.trim().split(/\s+/).filter(Boolean); }).filter(function (w) { return w.length; });
       var r = all.filter(function (p) {
         if (sold === 'only' ? p.st : (sold !== 'all' && !p.st)) return false;
+        if (lab === 'yellow' && !isYellow(p)) return false; if (lab === 'blue' && (isYellow(p) || !p.gr)) return false;
         if (era.length && era.indexOf(p.e) < 0) return false;
         if (grader.length && grader.indexOf(p.gr) < 0) return false;
         if (type.length && !type.every(function (t) { return p.t.indexOf(t) >= 0; })) return false;
@@ -77,12 +80,14 @@
       if (get('q')) return 'Search: ' + get('q').replace(/\|/g, ' or ');
       if (get('series')) return get('series');
       if (get('sold') === 'only') return 'Sold archive';
+      if (get('label') && (get('min') || get('max') || get('sort') === 'new') && !era.length && !type.length && !list('grader').length) return get('label') === 'yellow' ? 'Yellow label' : 'Blue label';
       if (era.length === 1) bits.push(ERAS.filter(function (e) { return e[0] === era[0]; })[0][1]);
       if (type.length === 1) bits.push(type[0] === 'Signature series' ? 'Signed books' : type[0] === 'First appearance' ? 'First appearances' : type[0] + (/s$/.test(type[0]) ? '' : 's'));
       if (list('grader').length === 1) bits.push(get('grader') + ' graded');
       if (!bits.length && (get('min') || get('max'))) return get('min') && get('max') ? money(+get('min')).replace('.00', '') + ' to ' + money(+get('max')).replace('.00', '') : get('max') ? 'Under ' + money(+get('max')).replace('.00', '') : 'Over ' + money(+get('min')).replace('.00', '');
       if (!bits.length && get('sort') === 'new') return 'New arrivals';
-      return bits.join(', ') || 'All books';
+      var lb = get('label') === 'yellow' ? 'Yellow label' : get('label') === 'blue' ? 'Blue label' : '';
+      return (lb && bits.length ? lb + ': ' : lb) + bits.join(', ') || 'All books';
     }
     function caption() { var era = list('era'); if (era.length === 1) { var e = ERAS.filter(function (x) { return x[0] === era[0]; })[0]; return e[1] + ', ' + e[2]; } return ''; }
     function set(k, v) { if (v === '' || v == null) P.delete(k); else P.set(k, v); P.delete('page'); history.replaceState(null, '', 'shop.html' + (P.toString() ? '?' + P : '')); render(); }
@@ -113,6 +118,7 @@
       var cap = caption();
       main.innerHTML =
         '<nav class="l" aria-label="Breadcrumb" style="color: var(--color-muted); margin-bottom: 16px"><a href="index.html">Home</a> / <a href="shop.html">Shop</a> / ' + esc(heading()) + '</nav>' +
+        '<div class="jj-split l" role="group" aria-label="Signed or unsigned">' + [['', 'All books', ''], ['blue', 'Blue label', 'Unsigned'], ['yellow', 'Yellow label', 'Signed']].map(function (x) { var on = get('label') === x[0]; return '<button type="button" data-label="' + x[0] + '" aria-pressed="' + on + '"><strong>' + (x[0] ? '<span class="jj-sw' + (x[0] === 'yellow' ? ' y' : '') + '" aria-hidden="true"></span>' : '') + x[1] + '</strong><span class="n">' + (x[2] ? x[2] + ', ' : '') + filtered(x[0]).length + '</span></button>'; }).join('') + '</div>' +
         '<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 28px">' +
         '<div style="display: flex; flex-direction: column; gap: 10px; align-items: flex-start">' + (cap ? '<span class="cap l">' + esc(cap) + '</span>' : '') + '<h1 class="d" style="font-size: clamp(40px, 5vw, 72px)">' + esc(heading()) + '</h1><p class="l" style="color: var(--color-muted)">' + r.length + (r.length === 1 ? ' book' : ' books') + '</p></div>' +
         '<div class="jj-tools" style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px"><span class="l">View</span>' + [['grid', 'Thumbnails'], ['list', 'List'], ['covers', 'Covers only']].map(function (v) { var on = (get('view') || 'grid') === v[0]; return '<button type="button" class="btn l" data-view="' + v[0] + '" aria-pressed="' + on + '"' + (on ? ' style="background: var(--color-ink); color: var(--color-on-dark)"' : '') + '>' + v[1] + '</button>'; }).join('') + '<label class="l" for="sort" style="margin-left: 12px">Sort by</label><select id="sort" class="field l">' + [['', 'Title and issue'], ['new', 'Newest listed'], ['grade', 'Grade, high to low'], ['low', 'Price, low to high'], ['high', 'Price, high to low']].map(function (o) { return '<option value="' + o[0] + '"' + (get('sort') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>' +
@@ -136,6 +142,7 @@
       else if (t.id === 'pmin') set('min', t.value.replace(/[^0-9.]/g, '')); else if (t.id === 'pmax') set('max', t.value.replace(/[^0-9.]/g, ''));
     });
     main.addEventListener('click', function (e) {
+      var lb = e.target.closest('[data-label]'); if (lb) { set('label', lb.getAttribute('data-label')); return; }
       var b = e.target.closest('button'); if (!b) return;
       if (b.dataset.view) { set('view', b.dataset.view === 'grid' ? '' : b.dataset.view); return; }
       if (b.dataset.rk === 'issue') { P.delete('imin'); set('imax', ''); return; }
