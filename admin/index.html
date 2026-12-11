@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>CapraFlo Commerce · Jude's Junk</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<script>(function(){var t=localStorage.getItem("jj_admin_theme"),d=matchMedia("(prefers-color-scheme:dark)").matches;if(t==="dark"||(!t&&d))document.documentElement.setAttribute("data-theme","dark")})()</script>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="login-card">
+    <img src="logo.svg" alt="Jude's Junk" width="223" height="60">
+    <p class="muted" style="margin:0">Capra<strong>Flo</strong> Commerce admin</p>
+    <h1 id="loginTitle">Sign in</h1>
+    <p id="loginHelp" class="muted"></p>
+    <label>Username<input name="user" id="loginUser" required autocomplete="username" autocapitalize="none"></label>
+    <label>Password<input name="password" id="loginPass" type="password" required autocomplete="current-password"></label>
+    <label id="loginAgainWrap" hidden>Password again<input name="again" id="loginAgain" type="password" autocomplete="new-password"></label>
+    <p id="loginMsg" class="msg" role="alert"></p>
+    <button class="btn ghost sm" type="button" id="loginSwitch" hidden></button>
+    <button class="btn primary" type="submit" id="loginBtn">Sign in</button>
+  </form>
+</div>
+<div id="app" hidden>
+  <aside id="sidebar">
+    <div class="brand"><img src="logo-reversed.svg" alt="Jude's Junk" width="186" height="50"><small>Capra<span>Flo</span> Commerce admin</small></div>
+    <nav aria-label="Admin">
+      <a href="#/dashboard" data-r="dashboard">Dashboard</a>
+      <a href="#/orders" data-r="orders">Orders</a>
+      <a href="#/books" data-r="books">Books</a>
+      <a href="#/upload" data-r="upload">Bulk upload (CSV)</a>
+      <a href="#/media" data-r="media">Photos</a>
+      <a href="#/trending" data-r="trending">Trending this week</a>
+      <a href="#/customers" data-r="customers">Customers</a>
+      <a href="#/subscribers" data-r="subscribers">Subscribers</a>
+      <a href="#/messages" data-r="messages">Messages</a>
+      <a href="#/emails" data-r="emails">Email templates</a>
+      <a href="#/settings" data-r="settings">Settings</a>
+    </nav>
+    <div class="side-foot">
+      <span>Local copy only. Nothing here changes judesjunk.com.</span>
+      <a class="btn ghost sm" href="/" target="_blank" rel="noopener">Open the local site</a>
+      <button class="btn ghost sm" id="themeBtn" type="button">Switch light / dark</button>
+      <button class="btn ghost sm" id="logoutBtn" type="button">Sign out</button>
+    </div>
+  </aside>
+  <div id="main">
+    <header id="topbar"><button id="menuBtn" class="btn ghost sm" aria-label="Menu" type="button">Menu</button><h1 id="pageTitle">Dashboard</h1><span id="topActions"></span></header>
+    <main id="view" tabindex="-1"></main>
+  </div>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="printArea"></div>
+<script src="config.js"></script>
+<script src="csvplan.js"></script>
+<script src="backend-supabase.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
