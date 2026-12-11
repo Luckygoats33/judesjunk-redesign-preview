@@ -1,0 +1,172 @@
+/* Jude's Junk design preview: wires nav links, shop filters and product pages to catalog.json (scraped from the live shop). */
+(function () {
+  var PER = 24;
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var money = function (n) { return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var qs = function (o) { var p = new URLSearchParams(); Object.keys(o).forEach(function (k) { if (o[k] !== '' && o[k] != null) p.set(k, o[k]); }); var s = p.toString(); return 'shop.html' + (s ? '?' + s : ''); };
+  var ERAS = [['Golden', 'Golden Age', '1938 to 1955'], ['Silver', 'Silver Age', '1956 to 1969'], ['Bronze', 'Bronze Age', '1970 to 1984'], ['Copper', 'Copper Age', '1985 to 1991'], ['Modern', 'Modern', '1992 to now']];
+  var TYPES = ['First appearance', 'Signature series', 'Newsstand', 'Variant', 'Double cover', 'Foreign edition', 'Later print', 'Magazine', 'Indie'];
+  var GRADES = ['9.8', '9.6', '9.4', '9.2 and under'];
+  var GRADERS = ['CGC', 'CBCS', 'PSA'];
+
+  /* ---- 1. Point every shop link at the right filter ---- */
+  var LINKS = [ // checked in order; first match on the link's text wins
+    ['Under $100', { max: 100 }], ['$100 to $500', { min: 100, max: 500 }], ['$500 to $1,000', { min: 500, max: 1000 }], ['Over $1,000', { min: 1000 }],
+    ['Golden Age', { era: 'Golden' }], ['Silver Age', { era: 'Silver' }], ['Bronze Age', { era: 'Bronze' }], ['Copper Age', { era: 'Copper' }], ['Modern', { era: 'Modern' }],
+    ['New arrivals', { sort: 'new' }], ['Sold archive', { sold: 'only' }],
+    ['First appearances', { type: 'First appearance' }], ['Signature series', { type: 'Signature series' }], ['Newsstand', { type: 'Newsstand' }],
+    ['Ratio variants', { type: 'Variant' }], ['Double covers', { type: 'Double cover' }], ['Foreign editions', { type: 'Foreign edition' }],
+    ['McFarlane', { q: 'McFarlane' }], ['Venom and Carnage', { q: 'Venom|Carnage' }], ['Single highest graded', { q: 'highest graded' }],
+    ['All Amazing Spider-Man', { series: 'Amazing Spider-Man' }]
+  ];
+  var EXACT = { 'Signed': { type: 'Signature series' }, 'CGC': { grader: 'CGC' }, 'CBCS': { grader: 'CBCS' }, 'PSA': { grader: 'PSA' } };
+  function wireLinks(root) {
+    (root || document).querySelectorAll('a[href="shop.html"]').forEach(function (a) {
+      var t = a.textContent.trim();
+      if (EXACT[t]) { a.href = qs(EXACT[t]); return; }
+      for (var i = 0; i < LINKS.length; i++) if (t.indexOf(LINKS[i][0]) !== -1) { a.href = qs(LINKS[i][1]); return; }
+    });
+    document.querySelectorAll('form[role="search"]').forEach(function (f) {
+      f.action = 'shop.html'; f.method = 'get';
+      var i = f.querySelector('input'); i.name = 'q';
+      var b = f.querySelector('button'); if (b) b.type = 'submit';
+    });
+  }
+
+  /* ---- shared pieces ---- */
+  function gradeChip(p) { return p.g ? '<span class="g' + (p.sg ? ' ss' : '') + '"><b>' + esc(p.g) + '</b>' + esc(p.gr) + (p.sg ? ' SS' : '') + '</span>' : '<span class="t">Ungraded</span>'; }
+  function short(p) { return p.s && p.i ? p.s + ' #' + p.i : p.n; }
+  function card(p) {
+    var note = p.k || (p.sg ? 'Signature series.' : '');
+    return '<article class="card"><a class="ph" href="product.html?id=' + p.id + '"><img loading="lazy" src="' + esc(p.th) + '" alt="' + esc(short(p)) + ', ' + esc(p.gr) + ' ' + esc(p.g) + ' slab"></a><div class="cb">' +
+      '<h3 class="d"><a href="product.html?id=' + p.id + '" style="text-decoration: none">' + esc(short(p)) + '</a></h3>' +
+      '<div class="meta">' + gradeChip(p) + p.t.filter(function (x) { return x !== 'Signature series'; }).slice(0, 2).map(function (x) { return '<span class="t">' + esc(x) + '</span>'; }).join('') + '</div>' +
+      '<p class="l">' + esc(note.length > 90 ? note.slice(0, 88) + '…' : note) + '</p>' +
+      '<div class="buy"><span class="d pr">' + money(p.p) + '</span>' + (p.st ? '<button type="button" class="btn p l">Add to cart</button>' : '<span class="cap l">Sold</span>') + '</div></div></article>';
+  }
+  function byIssue(a, b) { return a.s.localeCompare(b.s) || (parseInt(a.i, 10) || 0) - (parseInt(b.i, 10) || 0) || a.n.localeCompare(b.n); }
+
+  /* ---- 2. Shop page ---- */
+  function shop(all) {
+    var main = document.querySelector('main'); var P = new URLSearchParams(location.search);
+    var get = function (k) { return P.get(k) || ''; }; var list = function (k) { return get(k) ? get(k).split(',') : []; };
+    function filtered() {
+      var era = list('era'), type = list('type'), grader = list('grader'), grade = list('grade'), min = parseFloat(get('min')), max = parseFloat(get('max')), sold = get('sold'), series = get('series');
+      var words = get('q').toLowerCase().split('|').map(function (w) { return w.trim().split(/\s+/).filter(Boolean); }).filter(function (w) { return w.length; });
+      var r = all.filter(function (p) {
+        if (sold === 'only' ? p.st : (sold !== 'all' && !p.st)) return false;
+        if (era.length && era.indexOf(p.e) < 0) return false;
+        if (grader.length && grader.indexOf(p.gr) < 0) return false;
+        if (type.length && !type.every(function (t) { return p.t.indexOf(t) >= 0; })) return false;
+        if (grade.length && !grade.some(function (g) { return g === '9.2 and under' ? (p.g && parseFloat(p.g) <= 9.2) : p.g === g; })) return false;
+        if (!isNaN(min) && p.p < min) return false; if (!isNaN(max) && p.p >= max) return false;
+        if (series && p.s !== series) return false;
+        if (words.length) { var n = p.n.toLowerCase(); if (!words.some(function (ws) { return ws.every(function (w) { return n.indexOf(w) >= 0; }); })) return false; }
+        return true;
+      });
+      var s = get('sort');
+      r.sort(s === 'new' ? function (a, b) { return b.id - a.id; } : s === 'low' ? function (a, b) { return a.p - b.p; } : s === 'high' ? function (a, b) { return b.p - a.p; } : s === 'grade' ? function (a, b) { return (parseFloat(b.g) || 0) - (parseFloat(a.g) || 0) || byIssue(a, b); } : byIssue);
+      return r;
+    }
+    function heading() {
+      var era = list('era'), type = list('type'), bits = [];
+      if (get('q')) return 'Search: ' + get('q').replace(/\|/g, ' or ');
+      if (get('series')) return get('series');
+      if (get('sold') === 'only') return 'Sold archive';
+      if (era.length === 1) bits.push(ERAS.filter(function (e) { return e[0] === era[0]; })[0][1]);
+      if (type.length === 1) bits.push(type[0] === 'Signature series' ? 'Signed books' : type[0] === 'First appearance' ? 'First appearances' : type[0] + (/s$/.test(type[0]) ? '' : 's'));
+      if (list('grader').length === 1) bits.push(get('grader') + ' graded');
+      if (!bits.length && (get('min') || get('max'))) return get('min') && get('max') ? money(+get('min')).replace('.00', '') + ' to ' + money(+get('max')).replace('.00', '') : get('max') ? 'Under ' + money(+get('max')).replace('.00', '') : 'Over ' + money(+get('min')).replace('.00', '');
+      if (!bits.length && get('sort') === 'new') return 'New arrivals';
+      return bits.join(', ') || 'All books';
+    }
+    function caption() { var era = list('era'); if (era.length === 1) { var e = ERAS.filter(function (x) { return x[0] === era[0]; })[0]; return e[1] + ', ' + e[2]; } return ''; }
+    function set(k, v) { if (v === '' || v == null) P.delete(k); else P.set(k, v); P.delete('page'); history.replaceState(null, '', 'shop.html' + (P.toString() ? '?' + P : '')); render(); }
+    function toggle(k, v) { var l = list(k), i = l.indexOf(v); if (i >= 0) l.splice(i, 1); else l.push(v); set(k, l.join(',')); }
+    function checks(title, key, opts, counts) {
+      return '<fieldset><legend>' + title + '</legend>' + opts.map(function (o) { var v = Array.isArray(o) ? o[0] : o, label = Array.isArray(o) ? o[1] : o; return '<label class="ck l"><input type="checkbox" data-k="' + key + '" data-v="' + esc(v) + '"' + (list(key).indexOf(v) >= 0 ? ' checked' : '') + '>' + esc(label) + (counts ? ' <span style="color: var(--color-muted)">(' + (counts[v] || 0) + ')</span>' : '') + '</label>'; }).join('') + '</fieldset>';
+    }
+    function render() {
+      var r = filtered(), page = Math.max(1, parseInt(get('page'), 10) || 1), pages = Math.max(1, Math.ceil(r.length / PER)); if (page > pages) page = pages;
+      var base = all.filter(function (p) { return get('sold') === 'only' ? !p.st : get('sold') === 'all' ? true : p.st; });
+      var cnt = function (f) { var c = {}; base.forEach(function (p) { [].concat(f(p)).forEach(function (v) { c[v] = (c[v] || 0) + 1; }); }); return c; };
+      var chips = [];
+      [['era', 'Era'], ['type', 'Type'], ['grader', 'Grader'], ['grade', 'Grade']].forEach(function (k) { list(k[0]).forEach(function (v) { chips.push([k[0], v, v]); }); });
+      if (get('min') || get('max')) chips.push(['price', '', (get('min') ? '$' + get('min') : '$0') + ' to ' + (get('max') ? '$' + get('max') : 'any')]);
+      if (get('q')) chips.push(['q', '', '“' + get('q').replace(/\|/g, ' or ') + '”']); if (get('series')) chips.push(['series', '', get('series')]);
+      var cap = caption();
+      main.innerHTML =
+        '<nav class="l" aria-label="Breadcrumb" style="color: var(--color-muted); margin-bottom: 16px"><a href="index.html">Home</a> / <a href="shop.html">Shop</a> / ' + esc(heading()) + '</nav>' +
+        '<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 28px">' +
+        '<div style="display: flex; flex-direction: column; gap: 10px; align-items: flex-start">' + (cap ? '<span class="cap l">' + esc(cap) + '</span>' : '') + '<h1 class="d" style="font-size: clamp(40px, 5vw, 72px)">' + esc(heading()) + '</h1><p class="l" style="color: var(--color-muted)">' + r.length + (r.length === 1 ? ' book' : ' books') + '</p></div>' +
+        '<div style="display: flex; align-items: center; gap: 10px"><label class="l" for="sort">Sort by</label><select id="sort" class="field l">' + [['', 'Title and issue'], ['new', 'Newest listed'], ['grade', 'Grade, high to low'], ['low', 'Price, low to high'], ['high', 'Price, high to low']].map(function (o) { return '<option value="' + o[0] + '"' + (get('sort') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>' +
+        '<div style="display: flex; flex-wrap: wrap; gap: 32px 40px; align-items: flex-start"><aside aria-label="Filters" style="flex: 1 1 220px; max-width: 280px; min-width: 0">' +
+        checks('Era', 'era', ERAS.map(function (e) { return [e[0], e[1]]; }), cnt(function (p) { return p.e; })) +
+        checks('Grade', 'grade', GRADES, null) + checks('Grader', 'grader', GRADERS, cnt(function (p) { return p.gr; })) + checks('Type', 'type', TYPES, cnt(function (p) { return p.t; })) +
+        '<fieldset><legend>Price</legend><div style="display: flex; gap: 8px; align-items: center"><input id="pmin" inputmode="numeric" class="field l" aria-label="Lowest price" placeholder="$ min" value="' + esc(get('min')) + '" style="width: 100%"><span class="l">to</span><input id="pmax" inputmode="numeric" class="field l" aria-label="Highest price" placeholder="$ max" value="' + esc(get('max')) + '" style="width: 100%"></div></fieldset>' +
+        '<fieldset><legend>Availability</legend><label class="ck l"><input type="checkbox" id="sold"' + (get('sold') ? ' checked' : '') + '>Show sold books</label></fieldset></aside>' +
+        '<div style="flex: 999 1 560px; min-width: 0">' +
+        (chips.length ? '<div class="l" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px"><span style="color: var(--color-muted)">Filtered by</span>' + chips.map(function (c) { return '<button type="button" class="t" data-rk="' + c[0] + '" data-rv="' + esc(c[1]) + '" style="cursor: pointer; background: var(--color-yellow); min-height: 32px">' + esc(c[2]) + ', remove</button>'; }).join('') + '<a href="shop.html" style="padding: 8px 0">Clear all</a></div>' : '') +
+        (r.length ? '<div class="grid">' + r.slice((page - 1) * PER, page * PER).map(card).join('') + '</div>' : '<div class="panel" style="padding: 32px"><h2 class="d" style="font-size: 32px; margin-bottom: 8px">No books match those filters</h2><p class="l">Remove a filter, or <a href="shop.html">see all books</a>.</p></div>') +
+        (pages > 1 ? '<nav class="l" aria-label="Pages" style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 40px; align-items: center">' + (page > 1 ? '<button type="button" class="btn l" data-pg="' + (page - 1) + '">Previous</button>' : '') + '<span>Page ' + page + ' of ' + pages + '</span>' + (page < pages ? '<button type="button" class="btn l" data-pg="' + (page + 1) + '">Next page</button>' : '') + '</nav>' : '') +
+        '</div></div>';
+      document.title = heading() + ' | Jude’s Junk (design preview)';
+    }
+    main.addEventListener('change', function (e) {
+      var t = e.target;
+      if (t.dataset.k) toggle(t.dataset.k, t.dataset.v); else if (t.id === 'sort') set('sort', t.value); else if (t.id === 'sold') set('sold', t.checked ? 'all' : '');
+      else if (t.id === 'pmin') set('min', t.value.replace(/[^0-9.]/g, '')); else if (t.id === 'pmax') set('max', t.value.replace(/[^0-9.]/g, ''));
+    });
+    main.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.pg) { P.set('page', b.dataset.pg); history.replaceState(null, '', 'shop.html?' + P); render(); scrollTo(0, 0); }
+      else if (b.dataset.rk === 'price') { P.delete('min'); set('max', ''); } else if (b.dataset.rk) { if (b.dataset.rv) toggle(b.dataset.rk, b.dataset.rv); else set(b.dataset.rk, ''); }
+    });
+    render();
+  }
+
+  /* ---- 3. Product page ---- */
+  function product(all) {
+    var id = parseInt(new URLSearchParams(location.search).get('id'), 10); if (!id) return; // no id: keep the designed sample
+    var p = all.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+    var era = ERAS.filter(function (e) { return e[0] === p.e; })[0];
+    var row = function (a, b, last) { return '<div class="row"' + (last ? ' style="border-bottom: 1px solid var(--color-rule)"' : '') + '><span style="color: var(--color-muted)">' + a + '</span><span>' + b + '</span></div>'; };
+    document.querySelector('main').innerHTML =
+      '<nav class="l" aria-label="Breadcrumb" style="color: var(--color-muted); margin-bottom: 24px"><a href="index.html">Home</a> / ' + (era ? '<a href="' + qs({ era: era[0] }) + '">' + era[1] + '</a> / ' : '') + (p.s ? '<a href="' + qs({ series: p.s }) + '">' + esc(p.s) + '</a> / ' : '') + (p.i ? '#' + esc(p.i) : '') + '</nav>' +
+      '<div style="display: flex; flex-wrap: wrap; gap: 48px 64px; align-items: flex-start">' +
+      '<div style="flex: 1 1 400px; min-width: 0"><div class="panel"><img src="' + esc(p.im) + '" alt="' + esc(short(p)) + ' slab, front" style="display: block; width: 100%; aspect-ratio: 5 / 8; object-fit: cover"></div></div>' +
+      '<div style="flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 20px; align-items: stretch">' +
+      '<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">' + p.t.map(function (t) { return '<a class="cap l" style="text-decoration: none" href="' + qs({ type: t }) + '">' + esc(t) + '</a>'; }).join('') + '</div>' +
+      '<h1 class="d" style="font-size: clamp(42px, 5vw, 72px); line-height: 0.94">' + esc(short(p)) + '</h1>' +
+      (p.k ? '<p style="margin: 0; font-size: 23px; line-height: 1.3; color: var(--color-ink)">' + esc(p.k) + '</p>' : '') +
+      (p.g ? '<div style="display: flex; border: 3px solid var(--color-ink); background: var(--color-' + (p.sg ? 'yellow' : 'blue') + '); color: var(--color-' + (p.sg ? 'ink' : 'on-dark') + ')"><div class="d" style="background: var(--color-on-dark); font-size: 54px; padding: 10px 16px; border-right: 3px solid var(--color-ink)">' + esc(p.g) + '</div><div class="l" style="padding: 10px 16px; display: flex; flex-direction: column; justify-content: center; gap: 2px"><strong style="font-size: 18px">' + esc(p.gr) + (p.sg ? ' signature series' : ' universal grade') + '</strong><span>' + (p.sg ? p.sg + (p.sg > 1 ? ' signatures' : ' signature') : 'Cert number and page quality to be added') + '</span></div></div>' : '') +
+      '<div class="l">' + (era ? row('Era', '<a href="' + qs({ era: era[0] }) + '">' + era[1] + ', ' + era[2] + '</a>') : '') + (p.s ? row('Series', '<a href="' + qs({ series: p.s }) + '">' + esc(p.s) + '</a>') : '') + row('SKU', esc(p.sku), 1) + '</div>' +
+      '<div class="panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px"><div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px"><span class="d" style="font-size: 54px">' + money(p.p) + '</span><span class="l">' + (p.st ? '1 in stock, one of one' : 'Sold') + '</span></div>' +
+      (p.st ? '<p class="l">' + money(Math.round(p.p * 90) / 100) + ' if you pay cash.</p><button type="button" class="btn p l" style="min-height: 56px; font-size: 17px">Add to cart</button><button type="button" class="btn l" style="min-height: 56px; font-size: 17px">Pay with PayPal</button>' : '<a class="btn l" href="' + qs({ series: p.s }) + '">See similar books in stock</a>') + '</div></div></div>';
+    var secs = document.querySelectorAll('main ~ section');
+    if (secs[0]) { var ul = secs[0].querySelector('ul'); if (p.b.length && ul) ul.innerHTML = p.b.map(function (b, i) { return '<li style="padding: 14px 0; border-top: 1px solid var(--color-muted)' + (i === p.b.length - 1 ? '; border-bottom: 1px solid var(--color-muted)' : '') + '">' + esc(b) + '</li>'; }).join(''); else secs[0].remove(); }
+    if (secs[1]) {
+      var rel = all.filter(function (x) { return x.id !== p.id && x.st && x.s === p.s; }).sort(function (a, b) { return Math.abs((parseInt(a.i) || 0) - (parseInt(p.i) || 0)) - Math.abs((parseInt(b.i) || 0) - (parseInt(p.i) || 0)); });
+      var title = 'More ' + (p.s || 'books');
+      if (rel.length < 4) { rel = rel.concat(all.filter(function (x) { return x.id !== p.id && x.st && x.e === p.e && x.s !== p.s; }).sort(function (a, b) { return Math.abs(a.p - p.p) - Math.abs(b.p - p.p); })); if (!all.some(function (x) { return x.id !== p.id && x.st && x.s === p.s; })) title = 'More from the ' + (era ? era[1] : 'shop'); }
+      var bundle = secs[1].querySelector('.panel'); if (bundle) bundle.remove();
+      secs[1].querySelector('h2').textContent = title;
+      var all2 = secs[1].querySelector('.sec a'); if (all2) { all2.textContent = p.s ? 'All ' + p.s : 'All books'; all2.href = qs(p.s ? { series: p.s } : {}); }
+      secs[1].querySelector('.grid').innerHTML = rel.slice(0, 4).map(card).join('');
+    }
+    document.title = short(p) + ' | Jude’s Junk (design preview)';
+  }
+
+  /* ---- 4. Homepage ---- */
+  function home(all) {
+    var g = document.querySelector('#arrivals .grid'); if (g) g.innerHTML = all.filter(function (p) { return p.st; }).sort(function (a, b) { return b.id - a.id; }).slice(0, 4).map(card).join('');
+    document.querySelectorAll('a[href="product.html"]').forEach(function (a) { a.href = 'product.html?id=2165'; });
+  }
+
+  wireLinks();
+  var page = (location.pathname.split('/').pop() || 'index.html').replace('.html', '') || 'index';
+  fetch('catalog.json').then(function (r) { return r.json(); }).then(function (all) {
+    if (page === 'shop') shop(all); else if (page === 'product') product(all); else if (page === 'index') home(all);
+    wireLinks();
+  });
+})();
