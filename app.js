@@ -44,7 +44,7 @@
       '<h3 class="d"><a href="product.html?id=' + p.id + '" style="text-decoration: none">' + esc(short(p)) + '</a></h3>' +
       '<div class="meta">' + gradeChip(p) + p.t.filter(function (x) { return x !== 'Signature series'; }).slice(0, 2).map(function (x) { return '<span class="t">' + esc(x) + '</span>'; }).join('') + '</div>' +
       '<p class="l">' + esc(note.length > 90 ? note.slice(0, 88) + '…' : note) + '</p>' +
-      '<div class="buy"><span class="d pr">' + money(p.p) + '</span>' + (p.st ? '<button type="button" class="btn p l">Add to cart</button>' : '<span class="cap l">Sold</span>') + '</div></div></article>';
+      '<div class="buy"><span class="d pr">' + money(p.p) + '</span>' + (p.st ? '<button type="button" class="btn p l" data-add="' + p.id + '">Add to cart</button>' : '<span class="cap l">Sold</span>') + '</div></div></article>';
   }
   function byIssue(a, b) { return a.s.localeCompare(b.s) || (parseInt(a.i, 10) || 0) - (parseInt(b.i, 10) || 0) || a.n.localeCompare(b.n); }
 
@@ -171,7 +171,7 @@
       (p.g ? '<div style="display: flex; border: 3px solid var(--color-ink); background: var(--color-' + (p.sg ? 'yellow' : 'blue') + '); color: var(--color-' + (p.sg ? 'ink' : 'on-dark') + ')"><div class="d jj-gradenum" style="background: var(--color-on-dark); font-size: 54px; padding: 10px 16px; border-right: 3px solid var(--color-ink)">' + esc(p.g) + '</div><div class="l" style="padding: 10px 16px; display: flex; flex-direction: column; justify-content: center; gap: 2px"><strong style="font-size: 18px">' + esc(p.gr) + (p.sg ? ' signature series' : ' universal grade') + '</strong><span>' + (p.sg ? p.sg + (p.sg > 1 ? ' signatures. ' : ' signature. ') : '') + (p.pq ? esc(p.pq) + ' pages. ' : '') + '<a href="' + verifyUrl(p) + '" target="_blank" rel="noopener" style="color: inherit">' + (p.c ? 'Cert ' + esc(p.c) + ', verify at ' : 'Verify at ') + esc(p.gr) + '</a></span></div></div>' : '') +
       '<div class="l">' + (era ? row('Era', '<a href="' + qs({ era: era[0] }) + '">' + era[1] + ', ' + era[2] + '</a>') : '') + (p.s ? row('Series', '<a href="' + qs({ series: p.s }) + '">' + esc(p.s) + '</a>') : '') + row('SKU', esc(p.sku), 1) + '</div>' +
       '<div class="panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px"><div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px"><span class="d" style="font-size: 54px">' + money(p.p) + '</span><span class="l">' + (p.st ? '1 in stock, one of one' : 'Sold') + '</span></div>' +
-      (p.st ? '<p class="l">' + money(Math.round(p.p * 90) / 100) + ' if you pay cash.</p><button type="button" class="btn p l" style="min-height: 56px; font-size: 17px">Add to cart</button><button type="button" class="btn l" style="min-height: 56px; font-size: 17px">Pay with PayPal</button>' : '<a class="btn l" href="' + qs({ series: p.s }) + '">See similar books in stock</a>') + '</div></div></div>';
+      (p.st ? '<p class="l">' + money(Math.round(p.p * 90) / 100) + ' if you pay cash at local pickup. Ships free in the US.</p><button type="button" class="btn p l" data-add="' + p.id + '" style="min-height: 56px; font-size: 17px">Add to cart</button><button type="button" class="btn l" data-buy="' + p.id + '" style="min-height: 56px; font-size: 17px">Pay with PayPal</button>' : '<a class="btn l" href="' + qs({ series: p.s }) + '">See similar books in stock</a>') + '</div></div></div>';
     var secs = document.querySelectorAll('main ~ section');
     if (secs[0]) { var ul = secs[0].querySelector('ul'); if (p.b.length && ul) ul.innerHTML = p.b.map(function (b, i) { return '<li style="padding: 14px 0; border-top: 1px solid var(--color-muted)' + (i === p.b.length - 1 ? '; border-bottom: 1px solid var(--color-muted)' : '') + '">' + esc(b) + '</li>'; }).join(''); else secs[0].remove(); }
     if (secs[1]) {
@@ -209,13 +209,206 @@
     b.addEventListener('click', function () { var t = dark() ? 'light' : 'dark'; r.setAttribute('data-theme', t); try { localStorage.setItem('jj-theme', t); } catch (e) {} label(); });
     label(); var d = document.createElement('div'); d.style.gridColumn = '1 / -1'; d.appendChild(b); f.appendChild(d); })();
   (function () { var id = new URLSearchParams(location.search).get('id'); if (!id || !/product\.html/.test(location.pathname)) return; fetch('catalog.json?v=mxk1cat902').then(function (r) { return r.json(); }).then(function (all) { var p = (all.items || all).filter(function (x) { return String(x.id) === id; })[0]; if (!p) return; var s = document.createElement('script'); s.type = 'application/ld+json'; s.textContent = JSON.stringify({ '@context': 'https://schema.org', '@type': 'Product', name: p.n, sku: p.sku, image: p.im, description: p.k || p.n, offers: { '@type': 'Offer', price: p.p, priceCurrency: 'USD', availability: 'https://schema.org/' + (p.st === 'sold' ? 'SoldOut' : 'InStock'), itemCondition: 'https://schema.org/UsedCondition' } }); document.head.appendChild(s); }).catch(function () {}); })();
-  wireLinks();
+
+  /* ---- 5. Cart, checkout and order confirmation (same flow as the Pacific Coast Chems store) ----
+     The cart is a list of book ids in localStorage. Checkout posts to the create-order edge function,
+     which prices the order from the database. Config comes from admin/config.js (public values only). */
+  var CFG = window.JJ_CONFIG || {};
+  var API = CFG.SUPABASE_URL ? CFG.SUPABASE_URL + '/functions/v1' : '';
+  var CART_KEY = 'jj-cart', LAST_KEY = 'jj-last-order';
+  var cents = function (n) { return Math.round(n * 100) / 100; };
+  function cartIds() { try { var a = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'number' && x > 0; }) : []; } catch (e) { return []; } }
+  function cartSave(a) { try { localStorage.setItem(CART_KEY, JSON.stringify(a)); } catch (e) {} cartUI(); }
+  function cartAdd(id) { var a = cartIds(); if (a.indexOf(id) < 0) a.push(id); cartSave(a); }
+  function cartRemove(id) { cartSave(cartIds().filter(function (x) { return x !== id; })); }
+  function cartUI() {
+    var a = cartIds();
+    document.querySelectorAll('header a').forEach(function (l) { if (/^Cart \(\d+\)$/.test(l.textContent.trim())) { l.textContent = 'Cart (' + a.length + ')'; l.href = 'cart.html'; } });
+    document.querySelectorAll('button[data-add]').forEach(function (b) { var inCart = a.indexOf(+b.dataset.add) >= 0; b.textContent = inCart ? 'In cart, view cart' : 'Add to cart'; b.classList.toggle('p', !inCart); });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-add],button[data-buy]') : null; if (!b) return;
+    if (b.dataset.buy) { cartAdd(+b.dataset.buy); location.href = 'checkout.html?pay=paypal'; return; }
+    var id = +b.dataset.add; if (!id) return;
+    if (cartIds().indexOf(id) >= 0) { location.href = 'cart.html'; return; }
+    cartAdd(id);
+  });
+  window.addEventListener('storage', function (e) { if (e.key === CART_KEY) cartUI(); });
+
+  function cartBooks(all) {
+    var ids = cartIds(), found = ids.map(function (id) { return all.filter(function (p) { return p.id === id; })[0]; }).filter(Boolean);
+    if (found.length !== ids.length) cartSave(found.map(function (p) { return p.id; })); // drop ids the catalog no longer has
+    return found;
+  }
+  function line(p, rm) {
+    return '<div class="jj-line"><a href="product.html?id=' + p.id + '"><img width="64" height="102" loading="lazy" decoding="async" src="' + esc(p.th) + '" alt=""></a>' +
+      '<div style="min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start"><a class="l" href="product.html?id=' + p.id + '" style="font-size: 17px; font-weight: 700; color: var(--color-ink)">' + esc(short(p)) + '</a>' +
+      '<div class="meta" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">' + gradeChip(p) + '<span class="l" style="color: var(--color-muted)">SKU ' + esc(p.sku) + '</span></div>' +
+      (p.st ? '' : '<span class="cap l">Sold, not in your total</span>') +
+      (rm ? '<button type="button" class="l" data-rm="' + p.id + '" style="background: none; border: 0; padding: 8px 0; min-height: 44px; text-decoration: underline; cursor: pointer; color: inherit" aria-label="Remove ' + esc(short(p)) + ' from cart">Remove</button>' : '') + '</div>' +
+      '<strong class="d" style="font-size: 22px; white-space: nowrap' + (p.st ? '' : '; text-decoration: line-through; color: var(--color-muted)') + '">' + money(p.p) + '</strong></div>';
+  }
+  var crumb = function (t) { return '<nav class="l" aria-label="Breadcrumb" style="color: var(--color-muted); margin-bottom: 16px"><a href="index.html">Home</a> / ' + t + '</nav>'; };
+  var testNote = '<p class="jj-msg l" data-testnote hidden>Test mode. This order is saved as a test: nothing is charged, shipped or held for you.</p>';
+
+  function cartPage(all) {
+    var main = document.querySelector('main');
+    function render() {
+      var items = cartBooks(all), ok = items.filter(function (p) { return p.st; }), sub = cents(ok.reduce(function (s, p) { return s + p.p; }, 0));
+      document.title = 'Your cart (' + items.length + ') | Jude’s Junk (design preview)';
+      if (!items.length) {
+        main.innerHTML = crumb('Cart') + '<div style="display: flex; flex-direction: column; gap: 20px; align-items: flex-start; padding: 24px 0 48px"><h1 class="d" style="font-size: clamp(44px, 5vw, 72px)">Your cart is empty</h1><p style="margin: 0">Every slab is one of one. Add a book and it shows up here.</p><a class="btn p l" href="shop.html">Browse all books</a></div>';
+        return;
+      }
+      main.innerHTML = crumb('Cart') + '<h1 class="d" style="font-size: clamp(44px, 5vw, 72px); margin-bottom: 28px">Your cart</h1>' +
+        '<div style="display: flex; flex-wrap: wrap; gap: 32px 48px; align-items: flex-start">' +
+        '<div style="flex: 1 1 460px; min-width: 0; border-bottom: 1px solid var(--color-rule)">' + items.map(function (p) { return line(p, 1); }).join('') + '</div>' +
+        '<aside class="panel" aria-label="Order summary" style="flex: 1 1 300px; max-width: 420px; min-width: 0; padding: 22px; display: flex; flex-direction: column; gap: 4px">' +
+        '<h2 class="d" style="font-size: 30px; margin-bottom: 8px">Summary</h2>' +
+        '<div class="row l"><span>' + ok.length + (ok.length === 1 ? ' book' : ' books') + '</span><span>' + money(sub) + '</span></div>' +
+        '<div class="row l"><span>Shipping, US</span><span>Free, double boxed and insured</span></div>' +
+        '<div class="row l" style="border-bottom: 1px solid var(--color-rule)"><strong>Total</strong><strong class="d" style="font-size: 30px">' + money(sub) + '</strong></div>' +
+        '<p class="l" style="margin: 10px 0">Pay cash at local pickup and the total is ' + money(cents(sub * 0.9)) + '.</p>' +
+        (ok.length ? '<a class="btn p l" href="checkout.html" style="min-height: 56px; font-size: 17px">Checkout</a>' : '<p class="jj-msg l">Everything in your cart has sold. Remove it to carry on.</p>') +
+        '<a class="btn l" href="shop.html">Keep shopping</a></aside></div>';
+    }
+    main.addEventListener('click', function (e) { var b = e.target.closest('button[data-rm]'); if (b) { cartRemove(+b.dataset.rm); render(); } });
+    render();
+  }
+
+  var STATES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
+  function checkoutPage(all) {
+    var main = document.querySelector('main'), pct = 10, busy = false;
+    var startPay = new URLSearchParams(location.search).get('pay') === 'cash' ? 'cash-at-pickup' : 'paypal';
+    var items = cartBooks(all).filter(function (p) { return p.st; });
+    document.title = 'Checkout | Jude’s Junk (design preview)';
+    if (!items.length) { location.replace('cart.html'); return; }
+    var f = function (id, label, attrs, opt) { return '<label class="f l" for="' + id + '"><span>' + label + (opt ? ' <span style="color: var(--color-muted)">(optional)</span>' : '') + '</span><input class="field" id="' + id + '" name="' + id + '" ' + attrs + (opt ? '' : ' required') + '></label>'; };
+    main.innerHTML = crumb('<a href="cart.html">Cart</a> / Checkout') + '<h1 class="d" style="font-size: clamp(44px, 5vw, 72px); margin-bottom: 28px">Checkout</h1>' +
+      '<div style="display: flex; flex-wrap: wrap; gap: 32px 48px; align-items: flex-start">' +
+      '<form id="co" class="jj-form" novalidate style="flex: 1 1 460px; min-width: 0">' + testNote +
+      '<fieldset><legend>Your details</legend><div class="jj-form">' +
+      f('name', 'Full name', 'type="text" autocomplete="name" maxlength="120"') +
+      '<div class="jj-two">' + f('email', 'Email', 'type="email" autocomplete="email" maxlength="200" inputmode="email"') + f('phone', 'Phone', 'type="tel" autocomplete="tel" maxlength="40"', 1) + '</div>' +
+      '</div></fieldset>' +
+      '<fieldset><legend>How you pay</legend>' +
+      '<label class="ck l"><input type="radio" name="payment" value="paypal"' + (startPay === 'paypal' ? ' checked' : '') + '>PayPal, shipped free in the US</label>' +
+      '<label class="ck l"><input type="radio" name="payment" value="cash-at-pickup"' + (startPay !== 'paypal' ? ' checked' : '') + '>Cash at local pickup, <span data-pct>10</span>% off</label>' +
+      '<p class="l" data-paynote style="color: var(--color-muted); margin-top: 6px"></p></fieldset>' +
+      '<fieldset id="ship"><legend>Ship to</legend><div class="jj-form">' +
+      f('address1', 'Street address', 'type="text" autocomplete="address-line1" maxlength="200"') +
+      f('address2', 'Apartment, suite', 'type="text" autocomplete="address-line2" maxlength="200"', 1) +
+      '<div class="jj-two">' + f('city', 'City', 'type="text" autocomplete="address-level2" maxlength="100"') +
+      '<label class="f l" for="state"><span>State</span><select class="field" id="state" name="state" autocomplete="address-level1" required><option value="">Choose</option>' + STATES.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select></label>' +
+      f('zip', 'ZIP code', 'type="text" autocomplete="postal-code" maxlength="10" inputmode="numeric"') + '</div>' +
+      '<p class="l" style="color: var(--color-muted)">US addresses only for now.</p></div></fieldset>' +
+      '<fieldset><legend>Anything else</legend><label class="f l" for="notes"><span>Order notes <span style="color: var(--color-muted)">(optional)</span></span><textarea class="field" id="notes" name="notes" maxlength="1000" rows="3"></textarea></label></fieldset>' +
+      '<div class="jj-hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
+      '<p class="jj-msg err l" id="coMsg" role="alert" hidden></p>' +
+      '<button type="submit" class="btn p l" id="coBtn" style="min-height: 56px; font-size: 17px">Place order</button>' +
+      '</form>' +
+      '<aside class="panel" aria-label="Order summary" id="coSum" style="flex: 1 1 300px; max-width: 440px; min-width: 0; padding: 22px"></aside></div>';
+    var form = document.getElementById('co'), msg = document.getElementById('coMsg'), btn = document.getElementById('coBtn'), ship = document.getElementById('ship');
+    function pay() { var r = form.querySelector('input[name="payment"]:checked'); return r ? r.value : 'paypal'; }
+    function totals() { var sub = cents(items.reduce(function (s, p) { return s + p.p; }, 0)), disc = pay() === 'cash-at-pickup' ? cents(sub * pct / 100) : 0; return { sub: sub, disc: disc, total: cents(sub - disc) }; }
+    function sync() {
+      var cash = pay() === 'cash-at-pickup', t = totals();
+      ship.hidden = cash; ship.querySelectorAll('input,select').forEach(function (el) { el.disabled = cash; });
+      form.querySelector('[data-pct]').textContent = pct;
+      form.querySelector('[data-paynote]').textContent = cash ? 'Pick up in person and pay cash. Jude will email you to set a time and place.' : 'After you place the order you get the PayPal details to pay ' + money(t.total) + '. Your books ship once payment arrives.';
+      btn.textContent = busy ? 'Placing your order' : 'Place order, ' + money(t.total);
+      document.getElementById('coSum').innerHTML = '<h2 class="d" style="font-size: 30px; margin-bottom: 8px">Your order</h2>' + items.map(function (p) { return line(p, 0); }).join('') +
+        '<div class="row l"><span>Subtotal</span><span>' + money(t.sub) + '</span></div>' +
+        (t.disc ? '<div class="row l"><span>Cash discount, ' + pct + '%</span><span>-' + money(t.disc) + '</span></div>' : '') +
+        '<div class="row l"><span>' + (cash ? 'Local pickup' : 'Shipping, US') + '</span><span>Free</span></div>' +
+        '<div class="row l" style="border-bottom: 1px solid var(--color-rule)"><strong>Total</strong><strong class="d" style="font-size: 30px">' + money(t.total) + '</strong></div>' +
+        '<p class="l" style="margin: 12px 0 0"><a href="cart.html">Edit cart</a></p>';
+    }
+    function fail(t) { msg.textContent = t; msg.hidden = false; msg.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    form.addEventListener('change', function (e) { if (e.target.name === 'payment') sync(); });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault(); if (busy) return; msg.hidden = true;
+      var v = function (n) { var el = form.elements[n]; return el && !el.disabled ? el.value.trim() : ''; };
+      var bad = Array.prototype.filter.call(form.querySelectorAll('[required]'), function (el) { return !el.disabled && !el.value.trim(); })[0];
+      if (bad) { fail('Please fill in: ' + bad.closest('label').querySelector('span').textContent.trim() + '.'); bad.focus(); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v('email'))) { fail('That email address does not look right.'); form.elements.email.focus(); return; }
+      if (pay() === 'paypal' && !/^\d{5}(-\d{4})?$/.test(v('zip'))) { fail('Please enter a 5 digit ZIP code.'); form.elements.zip.focus(); return; }
+      if (!API) { fail('Checkout is not connected yet.'); return; }
+      busy = true; btn.disabled = true; sync();
+      var payload = { customer: { name: v('name'), email: v('email'), phone: v('phone') }, shipping: { address1: v('address1'), address2: v('address2'), city: v('city'), state: v('state'), zip: v('zip') },
+        payment: pay(), notes: v('notes'), website: form.elements.website.value, items: items.map(function (p) { return { id: p.id }; }) };
+      fetch(API + '/create-order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, b: b }; }); })
+        .then(function (res) {
+          var b = res.b;
+          if (res.ok && b.order_number) {
+            b.email = payload.customer.email; b.name = payload.customer.name;
+            try { sessionStorage.setItem(LAST_KEY, JSON.stringify(b)); } catch (e2) {}
+            cartSave([]); location.href = 'confirmed.html'; return;
+          }
+          busy = false; btn.disabled = false;
+          if (b.id && (b.code === 'OUT_OF_STOCK' || b.code === 'UNKNOWN_ITEM')) {
+            var gone = items.filter(function (p) { return p.id === b.id; })[0]; cartRemove(b.id); items = items.filter(function (p) { return p.id !== b.id; });
+            if (!items.length) { location.replace('cart.html'); return; }
+            sync(); fail((gone ? short(gone) : 'A book') + ' has just sold, so we took it out of your cart. Check the new total and place the order again.'); return;
+          }
+          sync(); fail(b.error || 'We could not place your order. Please try again.');
+        })
+        .catch(function () { busy = false; btn.disabled = false; sync(); fail('We could not reach the store. Check your connection and try again.'); });
+    });
+    sync();
+    if (API) fetch(API + '/create-order').then(function (r) { return r.json(); }).then(function (c) {
+      if (typeof c.cash_discount_pct === 'number') pct = c.cash_discount_pct;
+      var tn = form.querySelector('[data-testnote]'); if (tn) tn.hidden = c.mode !== 'test';
+      if (c.mode === 'off') { btn.disabled = true; fail('Ordering is paused right now. Please try again later.'); }
+      sync();
+    }).catch(function () {});
+  }
+
+  function confirmedPage() {
+    var main = document.querySelector('main'), o = null;
+    try { o = JSON.parse(sessionStorage.getItem(LAST_KEY) || 'null'); } catch (e) {}
+    document.title = 'Order received | Jude’s Junk (design preview)';
+    if (!o || !o.order_number) {
+      main.innerHTML = crumb('Order') + '<div style="display: flex; flex-direction: column; gap: 20px; align-items: flex-start; padding: 24px 0 48px"><h1 class="d" style="font-size: clamp(44px, 5vw, 72px)">No recent order here</h1><p style="margin: 0">Order details only show in the browser that placed the order. Check your email for the confirmation.</p><a class="btn p l" href="shop.html">Browse all books</a></div>';
+      return;
+    }
+    var paypal = o.payment === 'paypal', total = money(+o.total);
+    var how = paypal
+      ? (o.paypal ? '<p style="margin: 0">Send <strong>' + total + '</strong> with PayPal to <strong>' + esc(o.paypal) + '</strong>. Put only your order number, <strong>' + esc(o.order_number) + '</strong>, in the note.</p>'
+        : '<p style="margin: 0">Jude will email a PayPal invoice for <strong>' + total + '</strong> to ' + esc(o.email) + '.</p>') + '<p style="margin: 0">Your books ship free in the US, double boxed and insured, once payment arrives.</p>'
+      : '<p style="margin: 0">Bring <strong>' + total + '</strong> in cash to local pickup. Jude will email ' + esc(o.email) + ' to set a time and place.</p>' + (o.pickup_note ? '<p style="margin: 0">' + esc(o.pickup_note) + '</p>' : '');
+    main.innerHTML = crumb('Order received') +
+      '<div style="display: flex; flex-wrap: wrap; gap: 32px 48px; align-items: flex-start">' +
+      '<div style="flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 18px; align-items: flex-start">' +
+      (o.is_test ? '<p class="jj-msg l">Test order. Nothing was charged and no book is held or shipped.</p>' : '') +
+      '<span class="cap l">Order ' + esc(o.order_number) + '</span>' +
+      '<h1 class="d" style="font-size: clamp(44px, 5vw, 72px)">Thanks' + (o.name ? ', ' + esc(o.name.split(' ')[0]) : '') + '. We got your order.</h1>' +
+      '<div class="panel" style="padding: 22px; display: flex; flex-direction: column; gap: 12px; align-self: stretch"><h2 class="d" style="font-size: 30px">' + (paypal ? 'How to pay' : 'Pickup and payment') + '</h2>' + how + '</div>' +
+      '<a class="btn l" href="shop.html">Keep shopping</a></div>' +
+      '<aside class="panel" aria-label="Order summary" style="flex: 1 1 300px; max-width: 440px; min-width: 0; padding: 22px"><h2 class="d" style="font-size: 30px; margin-bottom: 8px">Your order</h2>' +
+      (o.items || []).map(function (i) { return '<div class="jj-line"><img width="64" height="102" loading="lazy" decoding="async" src="' + esc(i.thumb) + '" alt=""><span class="l" style="min-width: 0">' + esc(i.title) + '</span><strong class="d" style="font-size: 20px; white-space: nowrap">' + money(+i.price) + '</strong></div>'; }).join('') +
+      '<div class="row l"><span>Subtotal</span><span>' + money(+o.subtotal) + '</span></div>' +
+      (+o.discount ? '<div class="row l"><span>Cash discount</span><span>-' + money(+o.discount) + '</span></div>' : '') +
+      '<div class="row l"><span>' + (paypal ? 'Shipping, US' : 'Local pickup') + '</span><span>Free</span></div>' +
+      '<div class="row l" style="border-bottom: 1px solid var(--color-rule)"><strong>Total</strong><strong class="d" style="font-size: 30px">' + total + '</strong></div></aside></div>';
+  }
+
+  wireLinks(); cartUI();
   var page = (location.pathname.split('/').pop() || 'index.html').replace('.html', '') || 'index';
   function tnorm(s) { return String(s || '').toLowerCase().replace(/\((?:19|20)\d\d\)|\bvol(?:ume)?\.?\s*\d+\b/g, ' ').replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').replace(/^\s*the\s+/, '').replace(/\s+/g, ' ').trim(); }
   function trendIds(all, t) { var ids = []; ((t && t.list) || []).forEach(function (line) { var m = String(line).replace(/^\s*(?:#?\d{1,2}\s*[.):\-]\s+|[-*•]\s+)/, '').match(/^(.+?)\s*#\s*(\d+)/); if (!m) return; var s = tnorm(m[1]), i = String(parseInt(m[2], 10)); all.forEach(function (p) { if (p.st && tnorm(p.s) === s && String(parseInt(p.i, 10)) === i && ids.indexOf(p.id) < 0) ids.push(p.id); }); }); return ids; }
-  Promise.all([fetch('catalog.json?v=mxk1cat902').then(function (r) { return r.json(); }), fetch('trending.json').then(function (r) { return r.json(); }).catch(function () { return {}; })]).then(function (res) {
-    var all = res[0]; all.TREND = trendIds(all, res[1]);
+  function liveStock() { // stock and prices from the store database, so the shop shows what checkout will charge
+    if (!CFG.SUPABASE_URL || !CFG.SUPABASE_KEY) return Promise.resolve(null);
+    var ac = window.AbortController ? new AbortController() : null; if (ac) setTimeout(function () { ac.abort(); }, 2500);
+    return fetch(CFG.SUPABASE_URL + '/rest/v1/books?select=id,st,p', { headers: { apikey: CFG.SUPABASE_KEY }, signal: ac ? ac.signal : undefined }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
+  Promise.all([fetch('catalog.json?v=mxk1cat902').then(function (r) { return r.json(); }), fetch('trending.json').then(function (r) { return r.json(); }).catch(function () { return {}; }), liveStock()]).then(function (res) {
+    var all = res[0];
+    if (Array.isArray(res[2])) { var live = {}; res[2].forEach(function (b) { live[b.id] = b; }); all.forEach(function (p) { var b = live[p.id]; if (b) { p.st = b.st; p.p = +b.p; } }); }
+    all.TREND = trendIds(all, res[1]);
     if (page === 'shop') shop(all); else if (page === 'product') product(all); else if (page === 'index') home(all);
-    wireLinks();
+    else if (page === 'cart') cartPage(all); else if (page === 'checkout') checkoutPage(all); else if (page === 'confirmed') confirmedPage();
+    wireLinks(); cartUI();
   });
 })();

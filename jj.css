@@ -191,3 +191,17 @@ a.g::after,.sec .row a::after,.jj-hit::after,nav[aria-label="Breadcrumb"] a::aft
 .hd-soc a{display:inline-flex;align-items:center;justify-content:center;width:44px;height:40px;color:var(--color-ink)}
 .hd-soc a:hover{background:var(--color-yellow);color:oklch(16% 0.012 280)}
 @media (max-width:700px){.hd-soc{justify-content:space-between}.hd-soc-label{display:none}.hd-soc a{height:44px;flex:1}}
+
+/* cart and checkout */
+.jj-form{display:flex;flex-direction:column;gap:16px}
+.jj-form label.f{display:flex;flex-direction:column;gap:6px}
+.jj-form .field{width:100%;font-family:var(--font-display)}
+textarea.field{height:auto;min-height:96px;padding:12px 16px;resize:vertical}
+.jj-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:16px}
+.jj-line{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--color-rule)}
+.jj-line img{display:block;width:64px;height:auto;aspect-ratio:5/8;object-fit:cover;border:2px solid var(--color-ink)}
+.jj-msg{margin:0;border:2px solid var(--color-ink);border-left-width:10px;padding:12px 16px;background:var(--color-paper-2);color:var(--color-ink)}
+.jj-msg.err{border-color:var(--color-red)}
+.jj-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+[hidden]{display:none!important}
+@media (max-width:700px){.jj-line{grid-template-columns:52px minmax(0,1fr) auto;gap:10px}.jj-line img{width:52px}}
