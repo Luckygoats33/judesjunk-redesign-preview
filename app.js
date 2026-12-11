@@ -63,7 +63,9 @@
         if (grade.length && !grade.some(function (g) { return g === '9.2 and under' ? (p.g && parseFloat(p.g) <= 9.2) : p.g === g; })) return false;
         if (!isNaN(min) && p.p < min) return false; if (!isNaN(max) && p.p >= max) return false;
         if (series && p.s !== series) return false;
-        if (words.length) { var n = p.n.toLowerCase(); if (!words.some(function (ws) { return ws.every(function (w) { return n.indexOf(w) >= 0; }); })) return false; }
+        var im = parseInt(get('imin'), 10), ix = parseInt(get('imax'), 10), pi = parseInt(p.i, 10);
+        if (!isNaN(im) && !(pi >= im)) return false; if (!isNaN(ix) && !(pi <= ix)) return false;
+        if (words.length) { var n = (p.n + ' ' + p.k + ' ' + p.sku).toLowerCase(); if (!words.some(function (ws) { return ws.every(function (w) { return n.indexOf(w) >= 0; }); })) return false; }
         return true;
       });
       var s = get('sort');
@@ -88,6 +90,13 @@
     function checks(title, key, opts, counts) {
       return '<fieldset><legend>' + title + '</legend>' + opts.map(function (o) { var v = Array.isArray(o) ? o[0] : o, label = Array.isArray(o) ? o[1] : o; return '<label class="ck l"><input type="checkbox" data-k="' + key + '" data-v="' + esc(v) + '"' + (list(key).indexOf(v) >= 0 ? ' checked' : '') + '>' + esc(label) + (counts ? ' <span style="color: var(--color-muted)">(' + (counts[v] || 0) + ')</span>' : '') + '</label>'; }).join('') + '</fieldset>';
     }
+    var SERIES = all.map(function (p) { return p.s; }).filter(function (s, i, l) { return s && l.indexOf(s) === i; }).sort().map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
+    function results(items) {
+      var v = get('view');
+      if (v === 'covers') return '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px">' + items.map(function (p) { return '<a class="panel" href="product.html?id=' + p.id + '" title="' + esc(short(p)) + ', ' + esc(p.gr) + ' ' + esc(p.g) + ', ' + money(p.p) + '" style="display: block"><img loading="lazy" src="' + esc(p.th) + '" alt="' + esc(short(p)) + ', ' + esc(p.gr) + ' ' + esc(p.g) + ', ' + money(p.p) + '" style="display: block; width: 100%; aspect-ratio: 5 / 8; object-fit: cover"></a>'; }).join('') + '</div>';
+      if (v === 'list') return '<div style="overflow-x: auto"><table class="l" style="width: 100%; border-collapse: collapse; min-width: 640px"><thead><tr style="text-align: left; border-bottom: 3px solid var(--color-ink)"><th style="padding: 8px"></th><th style="padding: 8px">Title</th><th style="padding: 8px">Grade</th><th style="padding: 8px">Era</th><th style="padding: 8px">Type</th><th style="padding: 8px; text-align: right">Price</th></tr></thead><tbody>' + items.map(function (p) { return '<tr style="border-bottom: 1px solid var(--color-rule)"><td style="padding: 8px; width: 48px"><img loading="lazy" src="' + esc(p.th) + '" alt="" style="display: block; width: 40px; aspect-ratio: 5 / 8; object-fit: cover"></td><td style="padding: 8px"><a href="product.html?id=' + p.id + '"><strong>' + esc(short(p)) + '</strong></a>' + (p.k ? '<br><span style="color: var(--color-muted)">' + esc(p.k.length > 80 ? p.k.slice(0, 78) + '…' : p.k) + '</span>' : '') + '</td><td style="padding: 8px; white-space: nowrap">' + gradeChip(p) + '</td><td style="padding: 8px">' + esc(p.e) + '</td><td style="padding: 8px">' + esc(p.t.join(', ')) + '</td><td style="padding: 8px; text-align: right; white-space: nowrap"><strong>' + money(p.p) + '</strong>' + (p.st ? '' : '<br>Sold') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      return '<div class="grid">' + items.map(card).join('') + '</div>';
+    }
     function render() {
       var r = filtered(), page = Math.max(1, parseInt(get('page'), 10) || 1), pages = Math.max(1, Math.ceil(r.length / PER)); if (page > pages) page = pages;
       var base = all.filter(function (p) { return get('sold') === 'only' ? !p.st : get('sold') === 'all' ? true : p.st; });
@@ -96,20 +105,22 @@
       [['era', 'Era'], ['type', 'Type'], ['grader', 'Grader'], ['grade', 'Grade']].forEach(function (k) { list(k[0]).forEach(function (v) { chips.push([k[0], v, v]); }); });
       if (get('min') || get('max')) chips.push(['price', '', (get('min') ? '$' + get('min') : '$0') + ' to ' + (get('max') ? '$' + get('max') : 'any')]);
       if (get('q')) chips.push(['q', '', '“' + get('q').replace(/\|/g, ' or ') + '”']); if (get('series')) chips.push(['series', '', get('series')]);
+      if (get('imin') || get('imax')) chips.push(['issue', '', 'Issue ' + (get('imin') || '1') + ' to ' + (get('imax') || 'latest')]);
       var cap = caption();
       main.innerHTML =
         '<nav class="l" aria-label="Breadcrumb" style="color: var(--color-muted); margin-bottom: 16px"><a href="index.html">Home</a> / <a href="shop.html">Shop</a> / ' + esc(heading()) + '</nav>' +
         '<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 28px">' +
         '<div style="display: flex; flex-direction: column; gap: 10px; align-items: flex-start">' + (cap ? '<span class="cap l">' + esc(cap) + '</span>' : '') + '<h1 class="d" style="font-size: clamp(40px, 5vw, 72px)">' + esc(heading()) + '</h1><p class="l" style="color: var(--color-muted)">' + r.length + (r.length === 1 ? ' book' : ' books') + '</p></div>' +
-        '<div style="display: flex; align-items: center; gap: 10px"><label class="l" for="sort">Sort by</label><select id="sort" class="field l">' + [['', 'Title and issue'], ['new', 'Newest listed'], ['grade', 'Grade, high to low'], ['low', 'Price, low to high'], ['high', 'Price, high to low']].map(function (o) { return '<option value="' + o[0] + '"' + (get('sort') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>' +
+        '<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px"><span class="l">View</span>' + [['grid', 'Thumbnails'], ['list', 'List'], ['covers', 'Covers only']].map(function (v) { var on = (get('view') || 'grid') === v[0]; return '<button type="button" class="btn l" data-view="' + v[0] + '" aria-pressed="' + on + '"' + (on ? ' style="background: var(--color-ink); color: var(--color-on-dark)"' : '') + '>' + v[1] + '</button>'; }).join('') + '<label class="l" for="sort" style="margin-left: 12px">Sort by</label><select id="sort" class="field l">' + [['', 'Title and issue'], ['new', 'Newest listed'], ['grade', 'Grade, high to low'], ['low', 'Price, low to high'], ['high', 'Price, high to low']].map(function (o) { return '<option value="' + o[0] + '"' + (get('sort') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>' +
         '<div style="display: flex; flex-wrap: wrap; gap: 32px 40px; align-items: flex-start"><aside aria-label="Filters" style="flex: 1 1 220px; max-width: 280px; min-width: 0">' +
         checks('Era', 'era', ERAS.map(function (e) { return [e[0], e[1]]; }), cnt(function (p) { return p.e; })) +
         checks('Grade', 'grade', GRADES, null) + checks('Grader', 'grader', GRADERS, cnt(function (p) { return p.gr; })) + checks('Type', 'type', TYPES, cnt(function (p) { return p.t; })) +
+        '<fieldset><legend>Title and issue</legend><div style="display: flex; flex-direction: column; gap: 8px"><input id="fq" class="field l" aria-label="Keyword" placeholder="Keyword, character or SKU" value="' + esc(get('q')) + '" style="width: 100%"><input id="fser" list="serlist" class="field l" aria-label="Series" placeholder="Series title" value="' + esc(get('series')) + '" style="width: 100%"><datalist id="serlist">' + SERIES + '</datalist><div style="display: flex; gap: 8px; align-items: center"><input id="imin" inputmode="numeric" class="field l" aria-label="From issue number" placeholder="Issue from" value="' + esc(get('imin')) + '" style="width: 100%"><span class="l">to</span><input id="imax" inputmode="numeric" class="field l" aria-label="To issue number" placeholder="to" value="' + esc(get('imax')) + '" style="width: 100%"></div></div></fieldset>' +
         '<fieldset><legend>Price</legend><div style="display: flex; gap: 8px; align-items: center"><input id="pmin" inputmode="numeric" class="field l" aria-label="Lowest price" placeholder="$ min" value="' + esc(get('min')) + '" style="width: 100%"><span class="l">to</span><input id="pmax" inputmode="numeric" class="field l" aria-label="Highest price" placeholder="$ max" value="' + esc(get('max')) + '" style="width: 100%"></div></fieldset>' +
         '<fieldset><legend>Availability</legend><label class="ck l"><input type="checkbox" id="sold"' + (get('sold') ? ' checked' : '') + '>Show sold books</label></fieldset></aside>' +
         '<div style="flex: 999 1 560px; min-width: 0">' +
         (chips.length ? '<div class="l" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px"><span style="color: var(--color-muted)">Filtered by</span>' + chips.map(function (c) { return '<button type="button" class="t" data-rk="' + c[0] + '" data-rv="' + esc(c[1]) + '" style="cursor: pointer; background: var(--color-yellow); min-height: 32px">' + esc(c[2]) + ', remove</button>'; }).join('') + '<a href="shop.html" style="padding: 8px 0">Clear all</a></div>' : '') +
-        (r.length ? '<div class="grid">' + r.slice((page - 1) * PER, page * PER).map(card).join('') + '</div>' : '<div class="panel" style="padding: 32px"><h2 class="d" style="font-size: 32px; margin-bottom: 8px">No books match those filters</h2><p class="l">Remove a filter, or <a href="shop.html">see all books</a>.</p></div>') +
+        (r.length ? results(r.slice((page - 1) * PER, page * PER)) : '<div class="panel" style="padding: 32px"><h2 class="d" style="font-size: 32px; margin-bottom: 8px">No books match those filters</h2><p class="l">Remove a filter, or <a href="shop.html">see all books</a>.</p></div>') +
         (pages > 1 ? '<nav class="l" aria-label="Pages" style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 40px; align-items: center">' + (page > 1 ? '<button type="button" class="btn l" data-pg="' + (page - 1) + '">Previous</button>' : '') + '<span>Page ' + page + ' of ' + pages + '</span>' + (page < pages ? '<button type="button" class="btn l" data-pg="' + (page + 1) + '">Next page</button>' : '') + '</nav>' : '') +
         '</div></div>';
       document.title = heading() + ' | Jude’s Junk (design preview)';
@@ -117,10 +128,13 @@
     main.addEventListener('change', function (e) {
       var t = e.target;
       if (t.dataset.k) toggle(t.dataset.k, t.dataset.v); else if (t.id === 'sort') set('sort', t.value); else if (t.id === 'sold') set('sold', t.checked ? 'all' : '');
+      else if (t.id === 'fser') set('series', t.value.trim()); else if (t.id === 'fq') set('q', t.value.trim()); else if (t.id === 'imin') set('imin', t.value.replace(/\D/g, '')); else if (t.id === 'imax') set('imax', t.value.replace(/\D/g, ''));
       else if (t.id === 'pmin') set('min', t.value.replace(/[^0-9.]/g, '')); else if (t.id === 'pmax') set('max', t.value.replace(/[^0-9.]/g, ''));
     });
     main.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.view) { set('view', b.dataset.view === 'grid' ? '' : b.dataset.view); return; }
+      if (b.dataset.rk === 'issue') { P.delete('imin'); set('imax', ''); return; }
       if (b.dataset.pg) { P.set('page', b.dataset.pg); history.replaceState(null, '', 'shop.html?' + P); render(); scrollTo(0, 0); }
       else if (b.dataset.rk === 'price') { P.delete('min'); set('max', ''); } else if (b.dataset.rk) { if (b.dataset.rv) toggle(b.dataset.rk, b.dataset.rv); else set(b.dataset.rk, ''); }
     });
