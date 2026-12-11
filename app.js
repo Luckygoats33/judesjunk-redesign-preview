@@ -292,8 +292,8 @@
       '<div class="jj-two">' + f('email', 'Email', 'type="email" autocomplete="email" maxlength="200" inputmode="email"') + f('phone', 'Phone', 'type="tel" autocomplete="tel" maxlength="40"', 1) + '</div>' +
       '</div></fieldset>' +
       '<fieldset><legend>How you pay</legend>' +
-      '<label class="ck l"><input type="radio" name="payment" value="paypal"' + (startPay === 'paypal' ? ' checked' : '') + '>PayPal, shipped free in the US</label>' +
-      '<label class="ck l"><input type="radio" name="payment" value="cash-at-pickup"' + (startPay !== 'paypal' ? ' checked' : '') + '>Cash at local pickup, <span data-pct>10</span>% off</label>' +
+      '<label class="ck l"><input type="radio" name="payment" value="paypal"' + (startPay === 'paypal' ? ' checked' : '') + '><span>PayPal, shipped free in the US</span></label>' +
+      '<label class="ck l"><input type="radio" name="payment" value="cash-at-pickup"' + (startPay !== 'paypal' ? ' checked' : '') + '><span>Cash at local pickup, <span data-pct>10</span>% off</span></label>' +
       '<p class="l" data-paynote style="color: var(--color-muted); margin-top: 6px"></p></fieldset>' +
       '<fieldset id="ship"><legend>Ship to</legend><div class="jj-form">' +
       f('address1', 'Street address', 'type="text" autocomplete="address-line1" maxlength="200"') +
