@@ -177,3 +177,9 @@ a.g::after,.sec .row a::after,.jj-hit::after,nav[aria-label="Breadcrumb"] a::aft
 .jj-two a.b{border-top-color:var(--color-blue)}.jj-two a.y{border-top-color:var(--color-yellow)}
 .jj-two .d{font-size:clamp(28px,4vw,48px);line-height:1}
 @media (max-width:700px){.jj-split>*{padding:10px 8px}.jj-split strong{font-size:13px;gap:5px;white-space:nowrap}.jj-split .jj-sw{width:10px;height:10px}.mn>a,.mn summary{font-size:14px;padding:10px 4px;gap:5px}.jj-split span.n{font-size:13px}.jj-two{gap:12px;padding-top:28px}.jj-two a{padding:14px}.jj-two p{display:none}}
+
+.jj-follow{display:flex;flex-direction:column;gap:12px;padding-top:56px;padding-bottom:72px}
+.jj-follow h2{font-size:clamp(28px,4vw,44px)}
+.jj-follow-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.jj-follow-links .t{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;font-size:15px;background:var(--color-paper)}
+.jj-follow-links .t:hover{background:var(--color-yellow);color:oklch(16% 0.012 280)}

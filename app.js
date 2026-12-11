@@ -58,6 +58,7 @@
       var era = list('era'), type = list('type'), grader = list('grader'), grade = list('grade'), min = parseFloat(get('min')), max = parseFloat(get('max')), sold = get('sold'), series = get('series');
       var words = get('q').toLowerCase().split('|').map(function (w) { return w.trim().split(/\s+/).filter(Boolean); }).filter(function (w) { return w.length; });
       var r = all.filter(function (p) {
+        if (get('trending') && all.TREND.indexOf(p.id) < 0) return false;
         if (sold === 'only' ? p.st : (sold !== 'all' && !p.st)) return false;
         if (lab === 'yellow' && !isYellow(p)) return false; if (lab === 'blue' && (isYellow(p) || !p.gr)) return false;
         if (era.length && era.indexOf(p.e) < 0) return false;
@@ -77,6 +78,7 @@
     }
     function heading() {
       var era = list('era'), type = list('type'), bits = [];
+      if (get('trending')) return 'Trending this week';
       if (get('q')) return 'Search: ' + get('q').replace(/\|/g, ' or ');
       if (get('series')) return get('series');
       if (get('sold') === 'only') return 'Sold archive';
@@ -186,6 +188,7 @@
 
   /* ---- 4. Homepage ---- */
   function home(all) {
+    var ts = document.getElementById('trending'); if (ts) { var tp = all.TREND.map(function (id) { return all.filter(function (p) { return p.id === id; })[0]; }); var seen = {}, lead = [], rest = []; tp.forEach(function (p) { var k = p.s + '#' + p.i; if (seen[k]) rest.push(p); else { seen[k] = 1; lead.push(p); } }); tp = lead.concat(rest); if (!tp.length) ts.remove(); else { ts.querySelector('.grid').innerHTML = tp.slice(0, 4).map(card).join(''); var tl = ts.querySelector('.sec a'); if (tl) tl.textContent = 'See all ' + tp.length + ' on this week’s hot lists'; } }
     var CATS = [['Golden Age', { era: 'Golden' }], ['Signed books', { type: 'Signature series' }], ['Silver Age', { era: 'Silver' }], ['First appearances', { type: 'First appearance' }], ['Bronze Age', { era: 'Bronze' }], ['Newsstand', { type: 'Newsstand' }], ['Copper Age', { era: 'Copper' }], ['Variants', { type: 'Variant' }], ['Modern', { era: 'Modern' }], ['Under $100', { max: 100 }], ['Grails over $1,000', { min: 1000 }], ['Foreign editions', { type: 'Foreign edition' }]];
     var used = {}, stock = all.filter(function (p) { return p.st && p.th; }).sort(function (a, b) { return b.p - a.p; });
     var tiles = CATS.map(function (c) {
@@ -208,7 +211,10 @@
   (function () { var id = new URLSearchParams(location.search).get('id'); if (!id || !/product\.html/.test(location.pathname)) return; fetch('catalog.json').then(function (r) { return r.json(); }).then(function (all) { var p = (all.items || all).filter(function (x) { return String(x.id) === id; })[0]; if (!p) return; var s = document.createElement('script'); s.type = 'application/ld+json'; s.textContent = JSON.stringify({ '@context': 'https://schema.org', '@type': 'Product', name: p.n, sku: p.sku, image: p.im, description: p.k || p.n, offers: { '@type': 'Offer', price: p.p, priceCurrency: 'USD', availability: 'https://schema.org/' + (p.st === 'sold' ? 'SoldOut' : 'InStock'), itemCondition: 'https://schema.org/UsedCondition' } }); document.head.appendChild(s); }).catch(function () {}); })();
   wireLinks();
   var page = (location.pathname.split('/').pop() || 'index.html').replace('.html', '') || 'index';
-  fetch('catalog.json').then(function (r) { return r.json(); }).then(function (all) {
+  function tnorm(s) { return String(s || '').toLowerCase().replace(/\((?:19|20)\d\d\)|\bvol(?:ume)?\.?\s*\d+\b/g, ' ').replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').replace(/^\s*the\s+/, '').replace(/\s+/g, ' ').trim(); }
+  function trendIds(all, t) { var ids = []; ((t && t.list) || []).forEach(function (line) { var m = String(line).replace(/^\s*(?:#?\d{1,2}\s*[.):\-]\s+|[-*•]\s+)/, '').match(/^(.+?)\s*#\s*(\d+)/); if (!m) return; var s = tnorm(m[1]), i = String(parseInt(m[2], 10)); all.forEach(function (p) { if (p.st && tnorm(p.s) === s && String(parseInt(p.i, 10)) === i && ids.indexOf(p.id) < 0) ids.push(p.id); }); }); return ids; }
+  Promise.all([fetch('catalog.json').then(function (r) { return r.json(); }), fetch('trending.json').then(function (r) { return r.json(); }).catch(function () { return {}; })]).then(function (res) {
+    var all = res[0]; all.TREND = trendIds(all, res[1]);
     if (page === 'shop') shop(all); else if (page === 'product') product(all); else if (page === 'index') home(all);
     wireLinks();
   });
